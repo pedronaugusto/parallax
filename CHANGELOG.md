@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- parallax's own development holds it to the family's policy: `"policy": "family"` in ci/preflight.json, ci/workflow.json declares the hardened profile, and the release tier runs the suite under Zig's fuzzer and ThreadSanitizer; the hardened and hardened-tsan legs pass.
 - The merge property states git's rule for a side whose only edits are whitespace the comparison ignores: that side has no change, so a merge with an unchanged theirs gives ours only where ours changes something the comparison sees, else theirs whole (`git merge -Xignore-space-change` writes the same). A test holds git's text for both shapes, and the fuzz job's case is kept as a regression. Development on shakedown 08468e0, whose fuzzer names a leak as one.
 - Development on preflight's ci-standard 158c176, shakedown c29751d (its simulation builds for 32-bit targets, which x86-linux-musl's cross compile reads) and reactor 2d72792. The line split property keeps each case's lists to that case, as the fuzzer checks the allocator after every input.
 - Pins aegis f52eabe, still 0.2.4, the one aegis the family builds on: the kernels read the interned ids as their `u32`s through `ClassId.raws`, where parallax cast the slice itself. Development on preflight's ci-standard f991816 and shakedown 327bc61, with reactor 60e8f45 for the tests.
