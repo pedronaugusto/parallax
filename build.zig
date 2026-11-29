@@ -126,7 +126,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("check-freestanding", "Build the library for wasm32-freestanding").dependOn(&object.step);
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
-        .portable_tests = true,
         // The release tier runs every property under Zig's fuzzer, and the suite under ThreadSanitizer.
         .hardened = .{ .fuzz_step = "test", .tsan_step = "test" },
         // bench-corpus's smoke run builds a git repository, the riscv64 machine's too.
