@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- On the aegis 0.5 line: aegis 0.5.0, where it was 0.2.4. A program builds parallax beside packages on that line; one on aegis 0.2 links two.
 - `merge.mergeAlloc` takes one `merge.MergeAllocOptions` (`merge`, the merge's options, and `write`, how it is
   written) where it took two option structs, and returns the named `merge.MergeAllocError`.
 - A caller's stop flag is `parallax.Stop`, an aegis `Atomic` of `parallax.Raised` (`no`, `yes`), where it was a `std.atomic.Value(bool)`: `Options.stop`, `SequenceOptions.stop` and the merge's options take `?*const parallax.Stop`. Make one with `.init(.no)` and raise it with `store(.yes, .monotonic)` where `store(true, ...)` was.
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Development on preflight 9189aab, shakedown f0a774c and reactor 1482daf, each on aegis 0.5.0, until preflight 0.20.0 and shakedown 0.8.0 are tagged; ci/workflow.json loses `compile_once` and build.zig `.portable_tests` (preflight 0.20.0), and the workflow is generated for its ci, release and nightly tiers.
 - parallax's own development holds it to the family's policy: `"policy": "family"` in ci/preflight.json, ci/workflow.json declares the hardened profile, and the release tier runs the suite under Zig's fuzzer and ThreadSanitizer; the hardened and hardened-tsan legs pass.
 - The merge property states git's rule for a side whose only edits are whitespace the comparison ignores: that side has no change, so a merge with an unchanged theirs gives ours only where ours changes something the comparison sees, else theirs whole (`git merge -Xignore-space-change` writes the same). A test holds git's text for both shapes, and the fuzz job's case is kept as a regression. Development on shakedown 08468e0, whose fuzzer names a leak as one.
 - Development on preflight's ci-standard 158c176, shakedown c29751d (its simulation builds for 32-bit targets, which x86-linux-musl's cross compile reads) and reactor 2d72792. The line split property keeps each case's lists to that case, as the fuzzer checks the allocator after every input.
