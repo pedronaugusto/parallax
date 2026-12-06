@@ -264,7 +264,7 @@ pub fn sequences(d: *Differ, old_ids: []const class.ClassId, new_ids: []const cl
     d.work = 0;
     d.changes.clearRetainingCapacity();
     if (@as(u64, old.len) + new.len > std.math.maxInt(u32)) return error.InputTooLarge;
-    if (builtin.mode.runtimeSafety()) {
+    if (builtin.optimize.runtimeSafety()) {
         const bound = class.ClassId.fromRaw(options.classes.raw());
         for (old_ids) |id| aegis.assert.invariant(id.compare(bound) == .lt, "id.compare(bound) == .lt");
         for (new_ids) |id| aegis.assert.invariant(id.compare(bound) == .lt, "id.compare(bound) == .lt");
@@ -368,7 +368,7 @@ pub fn mergeSequences(d: *Differ, base_ids: []const class.ClassId, our_ids: []co
     const regions = &d.merge_buffers.regions;
     regions.clearRetainingCapacity();
     if (@as(u64, base.len) + ours.len + theirs.len > std.math.maxInt(u32)) return error.InputTooLarge;
-    if (builtin.mode.runtimeSafety()) {
+    if (builtin.optimize.runtimeSafety()) {
         const bound = class.ClassId.fromRaw(options.classes.raw());
         for ([_][]const class.ClassId{ base_ids, our_ids, their_ids }) |side| for (side) |id| aegis.assert.invariant(id.compare(bound) == .lt, "id.compare(bound) == .lt");
     }
