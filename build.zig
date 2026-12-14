@@ -143,7 +143,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     // A project that depends on parallax by path, with no packages to
     // fetch: the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "parallax", .program = p.path("ci/consumer.zig"), .packages = &.{aegis_dependency} });
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "parallax", .program = p.path("ci/consumer.zig") });
 
     b.getInstallStep().dependOn(&tests.step);
     b.getInstallStep().dependOn(&example.step);
