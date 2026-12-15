@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
 - Development on preflight fab26f2, shakedown 1f0ff62 and reactor 1482daf, each on aegis 0.5.0, until the train tags them; ci/workflow.json loses `compile_once` and build.zig `.portable_tests` (preflight 0.20.0), and the workflow is generated for its ci, release and nightly tiers.
 - parallax's own development holds it to the family's policy: `"policy": "family"` in ci/preflight.json, ci/workflow.json declares the hardened profile, and the release tier runs the suite under Zig's fuzzer and ThreadSanitizer; the hardened and hardened-tsan legs pass.
 - The merge property states git's rule for a side whose only edits are whitespace the comparison ignores: that side has no change, so a merge with an unchanged theirs gives ours only where ours changes something the comparison sees, else theirs whole (`git merge -Xignore-space-change` writes the same). A test holds git's text for both shapes, and the fuzz job's case is kept as a regression. Development on shakedown 08468e0, whose fuzzer names a leak as one.
