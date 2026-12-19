@@ -3,6 +3,7 @@
 //! copied; the parse is one pass, linear in the text.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const aegis = @import("aegis");
 const Allocator = std.mem.Allocator;
 const types = @import("types.zig");
@@ -182,22 +183,22 @@ test "a git patch: header lines, names, hunks, headings and the no-newline marke
     ;
     var patch = try parse(std.testing.allocator, text, .{});
     defer patch.deinit();
-    try std.testing.expectEqual(@as(usize, 3), patch.files.len);
+    try expect.equal(@as(usize, 3), patch.files.len);
     const x = patch.files[0];
-    try std.testing.expectEqual(@as(usize, 2), x.header.len);
+    try expect.equal(@as(usize, 2), x.header.len);
     try std.testing.expectEqualStrings("index 1234567..89abcde 100644", x.header[1]);
     try std.testing.expectEqualStrings("a/x.c", x.old_name.?);
     try std.testing.expectEqualStrings("b/x.c", x.new_name.?);
-    try std.testing.expectEqual(@as(usize, 2), x.hunks.len);
+    try expect.equal(@as(usize, 2), x.hunks.len);
     try std.testing.expectEqualStrings("int main(void)", x.hunks[0].heading);
-    try std.testing.expectEqual(@as(usize, 4), x.hunks[0].lines.len);
-    try std.testing.expectEqual(Line.Kind.added, x.hunks[0].lines[2].kind);
+    try expect.equal(@as(usize, 4), x.hunks[0].lines.len);
+    try expect.equal(Line.Kind.added, x.hunks[0].lines[2].kind);
     try std.testing.expectEqualStrings("B\n", x.hunks[0].lines[2].text);
-    try std.testing.expectEqual([4]u32{ 10, 1, 10, 0 }, [4]u32{ x.hunks[1].old_start, x.hunks[1].old_len, x.hunks[1].new_start, x.hunks[1].new_len });
+    try expect.equal([4]u32{ 10, 1, 10, 0 }, [4]u32{ x.hunks[1].old_start, x.hunks[1].old_len, x.hunks[1].new_start, x.hunks[1].new_len });
     try std.testing.expectEqualStrings("", x.hunks[1].heading);
     const mode = patch.files[1];
     try std.testing.expect(mode.old_name == null);
-    try std.testing.expectEqual(@as(usize, 3), mode.header.len);
+    try expect.equal(@as(usize, 3), mode.header.len);
     const y = patch.files[2];
     try std.testing.expectEqualStrings("old", y.hunks[0].lines[0].text);
     try std.testing.expect(y.hunks[0].lines[0].no_newline);
@@ -207,11 +208,11 @@ test "a git patch: header lines, names, hunks, headings and the no-newline marke
 
 test "a malformed hunk says what and where" {
     var diagnostics: types.Diagnostics = .{};
-    try std.testing.expectError(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1,3 +1,2 @@\n a\n-b\n+c\n", .{ .diagnostics = &diagnostics }));
+    try expect.failure(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1,3 +1,2 @@\n a\n-b\n+c\n", .{ .diagnostics = &diagnostics }));
     // The line after the last, where the hunk wanted another.
-    try std.testing.expectEqual(@as(u32, 7), diagnostics.line);
-    try std.testing.expectError(error.InvalidHunkHeader, parse(std.testing.allocator, "--- a\n+++ b\n@@ -x +1 @@\n", .{ .diagnostics = &diagnostics }));
-    try std.testing.expectEqual(@as(u32, 3), diagnostics.line);
-    try std.testing.expectError(error.UnexpectedLine, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n*a\n", .{ .diagnostics = &diagnostics }));
-    try std.testing.expectError(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n-b\n", .{}));
+    try expect.equal(@as(u32, 7), diagnostics.line);
+    try expect.failure(error.InvalidHunkHeader, parse(std.testing.allocator, "--- a\n+++ b\n@@ -x +1 @@\n", .{ .diagnostics = &diagnostics }));
+    try expect.equal(@as(u32, 3), diagnostics.line);
+    try expect.failure(error.UnexpectedLine, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n*a\n", .{ .diagnostics = &diagnostics }));
+    try expect.failure(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n-b\n", .{}));
 }

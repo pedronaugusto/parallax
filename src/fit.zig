@@ -3,6 +3,7 @@
 //! held for good.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const aegis = @import("aegis");
 const Allocator = std.mem.Allocator;
 
@@ -21,10 +22,10 @@ test "a list grows to exactly what is asked and keeps it" {
     var list: std.ArrayList(u32) = .empty;
     defer list.deinit(gpa);
     try resize(gpa, &list, 1000);
-    try std.testing.expectEqual(@as(usize, 1000), list.capacity);
+    try expect.equal(@as(usize, 1000), list.capacity);
     try resize(gpa, &list, 10);
-    try std.testing.expectEqual(@as(usize, 1000), list.capacity);
-    try std.testing.expectEqual(@as(usize, 10), list.items.len);
+    try expect.equal(@as(usize, 1000), list.capacity);
+    try expect.equal(@as(usize, 10), list.items.len);
 }
 
 /// Bytes occupied by one retained array. The allocator has already checked

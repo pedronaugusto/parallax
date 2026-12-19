@@ -4,6 +4,7 @@
 //! runs come back as byte spans that never cross a line.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const fit = @import("fit.zig");
 const compare_mod = @import("compare.zig");
@@ -258,11 +259,11 @@ test "words split at punctuation and keep runs of letters and of spaces" {
     defer ends.deinit(gpa);
     const text = "foo_1(bar,  baz)\n\x0bé";
     try tokenize(gpa, &ends, text, 0, text.len, .words);
-    try std.testing.expectEqualSlices(u32, &.{ 5, 6, 9, 10, 12, 15, 16, 17, 18, 20 }, ends.items);
+    try expect.equalSlices(u32, &.{ 5, 6, 9, 10, 12, 15, 16, 17, 18, 20 }, ends.items);
     ends.clearRetainingCapacity();
     try tokenize(gpa, &ends, text, 17, text.len, .chars);
-    try std.testing.expectEqualSlices(u32, &.{ 18, 20 }, ends.items);
+    try expect.equalSlices(u32, &.{ 18, 20 }, ends.items);
     ends.clearRetainingCapacity();
     try tokenize(gpa, &ends, "a\xffb\xc3", 0, 4, .chars);
-    try std.testing.expectEqualSlices(u32, &.{ 1, 2, 3, 4 }, ends.items);
+    try expect.equalSlices(u32, &.{ 1, 2, 3, 4 }, ends.items);
 }

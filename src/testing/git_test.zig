@@ -5,6 +5,7 @@
 //! markers read back as git's rerere reads them.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const corpus = @import("corpus.zig");
@@ -126,7 +127,7 @@ test "edit scripts land on the lines git's do, under every algorithm" {
     const c = try corpus.Corpus.parse(diff_corpus);
     try std.testing.expectEqualStrings("git version 2.55.0", c.git_version);
     const variants = [_][]const u8{ "-U0", "-U0\n--minimal", "-U0\n--patience", "-U0\n--histogram", "-U0\n--no-indent-heuristic" };
-    try std.testing.expectEqual(@as(usize, 2 + variants.len), c.fields);
+    try expect.equal(@as(usize, 2 + variants.len), c.fields);
     var d: parallax.Differ = .init(std.testing.allocator);
     defer d.deinit();
     var it = c.records();
@@ -142,7 +143,7 @@ test "edit scripts land on the lines git's do, under every algorithm" {
             };
         }
     }
-    try std.testing.expectEqual(@as(usize, 600), count);
+    try expect.equal(@as(usize, 600), count);
 }
 
 test "unified bodies are byte for byte what git prints, under every flag" {
@@ -160,7 +161,7 @@ test "unified bodies are byte for byte what git prints, under every flag" {
             return err;
         };
     }
-    try std.testing.expectEqual(@as(usize, 1483), count);
+    try expect.equal(@as(usize, 1483), count);
 }
 
 test "a blank context line loses its space under suppress_blank_empty, as git diff.suppressBlankEmpty prints it" {
@@ -191,7 +192,7 @@ test "whole-function hunks are what git diff -W prints" {
             return err;
         };
     }
-    try std.testing.expectEqual(@as(usize, 282), count);
+    try expect.equal(@as(usize, 282), count);
 }
 
 /// git merge-file's (or merge-tree's) flags as parallax options.
@@ -268,12 +269,12 @@ test "merges are what git merge-file and merge-tree write, in every style, level
         errdefer std.debug.print("merge.corpus record {d}, flags {s}\n", .{ r.index, r.fields[0] });
         try std.testing.expectEqualStrings(r.fields[4], out.written());
         if (flags.tree) {
-            try std.testing.expectEqual(status == 1, conflicts != 0);
+            try expect.equal(status == 1, conflicts != 0);
         } else {
-            try std.testing.expectEqual(status, conflicts);
+            try expect.equal(status, conflicts);
         }
     }
-    try std.testing.expectEqual(@as(usize, 3015), count);
+    try expect.equal(@as(usize, 3015), count);
 }
 
 test "a side that changes only whitespace the comparison ignores has no change, so the merge is the other side's text" {
@@ -330,8 +331,8 @@ test "a merge of interned lines is git's line merge, region for region" {
             .style = flags.options.style,
             .level = flags.options.level,
         }, LineContent{ .ours = lines.ours });
-        try std.testing.expectEqual(lines.conflicts, m.conflicts);
-        try std.testing.expectEqualSlices(parallax.merge.Region, lines.regions, m.regions);
+        try expect.equal(lines.conflicts, m.conflicts);
+        try expect.equalSlices(parallax.merge.Region, lines.regions, m.regions);
         // Written with the texts, it is git's output.
         var as_lines = lines;
         as_lines.regions = m.regions;
@@ -408,14 +409,14 @@ test "conflict markers read back as git's rerere reads them" {
         }
         try std.testing.expect(!failed);
         if (std.mem.eql(u8, status, "none")) {
-            try std.testing.expectEqual(@as(usize, 0), conflicts);
+            try expect.equal(@as(usize, 0), conflicts);
             continue;
         }
         try rerereForm(gpa, &out, r.fields[1], size);
         try std.testing.expectEqualStrings(r.fields[3], out.items);
         parsed += 1;
     }
-    try std.testing.expectEqual(@as(usize, 680), count);
+    try expect.equal(@as(usize, 680), count);
     try std.testing.expect(parsed > 300);
 }
 
@@ -438,9 +439,9 @@ test "a marker alone on its line is read too, as write writes it for an empty la
 test "markers nested deeper than 64 are refused, and the line of a bad marker is told" {
     const deep = shakedown.corpus.repeat("<<<<<<< x\n", 65);
     var it = parallax.merge.parseMarkers(deep, .{});
-    try std.testing.expectError(error.TooDeep, it.next());
+    try expect.failure(error.TooDeep, it.next());
     var bad = parallax.merge.parseMarkers("x\n<<<<<<< a\n1\n=======\n2\n||||||| b\n", .{});
     try std.testing.expectEqualStrings("x\n", (try bad.next()).?.text);
-    try std.testing.expectError(error.MisplacedMarker, bad.next());
-    try std.testing.expectEqual(@as(u32, 6), bad.line);
+    try expect.failure(error.MisplacedMarker, bad.next());
+    try expect.equal(@as(u32, 6), bad.line);
 }

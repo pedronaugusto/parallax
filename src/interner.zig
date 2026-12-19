@@ -2,6 +2,7 @@
 //! records or anything with a hash and an equality.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const aegis = @import("aegis");
 
@@ -113,16 +114,16 @@ test "equal items share an id and ids are dense in first-seen order" {
     const words = [_][]const u8{ "the", "cat", "the", "hat", "cat" };
     var ids: [words.len]ClassId = undefined;
     try interner.internSlice(&words, &ids);
-    try std.testing.expectEqualSlices(ClassId, &.{ .fromRaw(0), .fromRaw(1), .fromRaw(0), .fromRaw(2), .fromRaw(1) }, &ids);
-    try std.testing.expectEqual(ClassCount.fromRaw(3), interner.classes());
+    try expect.equalSlices(ClassId, &.{ .fromRaw(0), .fromRaw(1), .fromRaw(0), .fromRaw(2), .fromRaw(1) }, &ids);
+    try expect.equal(ClassCount.fromRaw(3), interner.classes());
     try std.testing.expectEqualStrings("hat", interner.get(.fromRaw(2)));
     interner.clear();
-    try std.testing.expectEqual(ClassId.fromRaw(0), try interner.intern("hat"));
+    try expect.equal(ClassId.fromRaw(0), try interner.intern("hat"));
 }
 
 test "the table grows and keeps every id" {
     var interner: Interner(u64, std.hash_map.AutoContext(u64)) = .init(std.testing.allocator, .{});
     defer interner.deinit();
-    for (0..5000) |i| try std.testing.expectEqual(ClassId.fromRaw(@intCast(i % 1700)), try interner.intern(i % 1700));
-    try std.testing.expectEqual(ClassCount.fromRaw(1700), interner.classes());
+    for (0..5000) |i| try expect.equal(ClassId.fromRaw(@intCast(i % 1700)), try interner.intern(i % 1700));
+    try expect.equal(ClassCount.fromRaw(1700), interner.classes());
 }

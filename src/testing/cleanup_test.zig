@@ -5,6 +5,7 @@
 //! leave it.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const parallax = @import("../parallax.zig");
 const cleanup = @import("../cleanup.zig");
 const corpus = @import("corpus.zig");
@@ -103,10 +104,10 @@ test "the cleanups leave the reference's diffs as the reference does" {
             try script(gpa, &want, r.fields[pass[2]]);
             if (!std.mem.eql(u8, std.mem.sliceAsBytes(got.items), std.mem.sliceAsBytes(want.items))) changed += 1;
             try cleanup.run(.{ .gpa = gpa, .buffers = &buffers, .old = old_side, .new = new_side, .edit_cost = pass[1] }, pass[0], &got);
-            try std.testing.expectEqualSlices(Change, want.items, got.items);
+            try expect.equalSlices(Change, want.items, got.items);
         }
     }
-    try std.testing.expectEqual(@as(usize, 609), count);
+    try expect.equal(@as(usize, 609), count);
     // The corpus exercises what it is for.
     try std.testing.expect(changed > 300);
 }

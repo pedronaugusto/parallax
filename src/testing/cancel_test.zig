@@ -4,6 +4,7 @@
 //! `Io` and never canceled, it gives the script it gives without one.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const reactor = @import("reactor");
@@ -84,7 +85,7 @@ fn cancelEach(io: std.Io) !void {
         var counted: Counted = .init(io, .{});
         var task = try counted.io().concurrent(run, .{ &d, counted.io(), in, call });
         try counted.state.started.wait(io);
-        try std.testing.expectError(error.Canceled, task.cancel(io));
+        try expect.failure(error.Canceled, task.cancel(io));
     }
 }
 
@@ -101,8 +102,8 @@ fn unchanged(io: std.Io) !void {
         };
         const expected_work = d.work;
         var counted: Counted = .init(io, .{});
-        try std.testing.expectEqual(expected, try run(&d, counted.io(), in, call));
-        try std.testing.expectEqual(expected_work, d.work);
+        try expect.equal(expected, try run(&d, counted.io(), in, call));
+        try expect.equal(expected_work, d.work);
         try std.testing.expect(counted.state.count.load(.monotonic) > 0);
     }
 }

@@ -3,6 +3,7 @@
 //! unified writer.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const corpus = @import("corpus.zig");
@@ -35,19 +36,19 @@ fn expectFates(fates: []const u8, results: []const parallax.patch.HunkResult) !b
         if (line.len == 0) break;
         var words = std.mem.splitScalar(u8, line, ' ');
         const number = try std.fmt.parseInt(usize, words.next().?, 10);
-        try std.testing.expectEqual(n + 1, number);
+        try expect.equal(n + 1, number);
         const fate = words.next().?;
         if (std.mem.eql(u8, fate, "rejected")) {
-            try std.testing.expectEqual(parallax.patch.HunkResult.rejected, results[n]);
+            try expect.equal(parallax.patch.HunkResult.rejected, results[n]);
             all_applied = false;
             continue;
         }
         const fuzz = try std.fmt.parseInt(u8, words.next().?, 10);
         const offset = try std.fmt.parseInt(i32, words.next().?, 10);
-        try std.testing.expectEqual(fuzz, results[n].applied.fuzz);
-        try std.testing.expectEqual(offset, results[n].applied.offset);
+        try expect.equal(fuzz, results[n].applied.fuzz);
+        try expect.equal(offset, results[n].applied.offset);
     }
-    try std.testing.expectEqual(results.len, n);
+    try expect.equal(results.len, n);
     return all_applied;
 }
 
@@ -64,7 +65,7 @@ test "apply does what GNU patch does: offsets, fuzz, reverse and rejects" {
         errdefer std.debug.print("patch.corpus record {d}, flags {s}\n", .{ r.index, r.fields[0] });
         var p = try parallax.patch.parse(gpa, r.fields[2], .{});
         defer p.deinit();
-        try std.testing.expectEqual(@as(usize, 1), p.files.len);
+        try expect.equal(@as(usize, 1), p.files.len);
         const file = p.files[0];
         const results = try gpa.alloc(parallax.patch.HunkResult, file.hunks.len);
         defer gpa.free(results);
@@ -73,7 +74,7 @@ test "apply does what GNU patch does: offsets, fuzz, reverse and rejects" {
         try parallax.patch.apply(gpa, &out.writer, r.fields[1], file, try applyOptions(r.fields[0]), results);
         try std.testing.expectEqualStrings(r.fields[3], out.written());
         const all_applied = try expectFates(r.fields[5], results);
-        try std.testing.expectEqual(@as(u32, if (all_applied) 0 else 1), try std.fmt.parseInt(u32, r.fields[4], 10));
+        try expect.equal(@as(u32, if (all_applied) 0 else 1), try std.fmt.parseInt(u32, r.fields[4], 10));
         for (results) |h| switch (h) {
             .rejected => rejected += 1,
             .applied => |a| {
@@ -82,7 +83,7 @@ test "apply does what GNU patch does: offsets, fuzz, reverse and rejects" {
             },
         };
     }
-    try std.testing.expectEqual(@as(usize, 488), count);
+    try expect.equal(@as(usize, 488), count);
     // The corpus exercises what it is for.
     try std.testing.expect(fuzzed > 20 and shifted > 50 and rejected > 20);
 }
@@ -140,8 +141,8 @@ fn hunkOne(_: void, case: *shakedown.Case) !void {
                 if (line.kind != .added) old += 1;
                 if (line.kind != .removed) new += 1;
             }
-            try std.testing.expectEqual(scanned.header.old_len, old);
-            try std.testing.expectEqual(scanned.header.new_len, new);
+            try expect.equal(scanned.header.old_len, old);
+            try expect.equal(scanned.header.new_len, new);
         }
     }
 }
@@ -167,11 +168,11 @@ test "a base shifted by inserted lines applies with that offset" {
     defer out.deinit();
     try parallax.patch.apply(gpa, &out.writer, "x\ny\nz\n" ++ old, p.files[0], .{}, &results);
     try std.testing.expectEqualStrings("x\ny\nz\n" ++ new, out.written());
-    try std.testing.expectEqual(@as(i32, 3), results[0].applied.offset);
+    try expect.equal(@as(i32, 3), results[0].applied.offset);
     // Too far for a cap of two.
     out.clearRetainingCapacity();
-    try std.testing.expectError(error.HunkFailed, parallax.patch.apply(gpa, &out.writer, "x\ny\nz\n" ++ old, p.files[0], .{ .max_offset = 2 }, &results));
-    try std.testing.expectEqual(parallax.patch.HunkResult.rejected, results[0]);
+    try expect.failure(error.HunkFailed, parallax.patch.apply(gpa, &out.writer, "x\ny\nz\n" ++ old, p.files[0], .{ .max_offset = 2 }, &results));
+    try expect.equal(parallax.patch.HunkResult.rejected, results[0]);
 }
 
 test "a reversed or already applied patch is noticed where GNU patch notices it" {
@@ -194,7 +195,7 @@ test "a reversed or already applied patch is noticed where GNU patch notices it"
         var hint = false;
         options.reversed_hint = &hint;
         try parallax.patch.apply(gpa, &out.writer, r.fields[1], file, options, results);
-        try std.testing.expectEqual(std.mem.eql(u8, r.fields[6], "1"), hint);
+        try expect.equal(std.mem.eql(u8, r.fields[6], "1"), hint);
         if (hint) {
             // GNU patch's -t: the other way round.
             detected += 1;
@@ -205,9 +206,9 @@ test "a reversed or already applied patch is noticed where GNU patch notices it"
         }
         try std.testing.expectEqualStrings(r.fields[3], out.written());
         const all = try expectFates(r.fields[5], results);
-        try std.testing.expectEqual(@as(u32, if (all) 0 else 1), try std.fmt.parseInt(u32, r.fields[4], 10));
+        try expect.equal(@as(u32, if (all) 0 else 1), try std.fmt.parseInt(u32, r.fields[4], 10));
     }
-    try std.testing.expectEqual(@as(usize, 400), count);
+    try expect.equal(@as(usize, 400), count);
     try std.testing.expect(detected > 100);
 }
 
@@ -217,6 +218,6 @@ test "a results slice that is not one slot per hunk is refused, not trusted" {
     defer out.deinit();
     const file: parallax.patch.File = .{ .header = &.{}, .old_name = "a", .new_name = "a", .hunks = &.{} };
     var slots: [1]parallax.patch.HunkResult = undefined;
-    try std.testing.expectError(error.InvalidResults, parallax.patch.apply(gpa, &out.writer, "x\n", file, .{}, &slots));
-    try std.testing.expectEqual(@as(usize, 0), out.written().len);
+    try expect.failure(error.InvalidResults, parallax.patch.apply(gpa, &out.writer, "x\n", file, .{}, &slots));
+    try expect.equal(@as(usize, 0), out.written().len);
 }

@@ -2,6 +2,7 @@
 //! and unified writer, on the new API.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const support = @import("support.zig");
@@ -11,7 +12,7 @@ const Change = parallax.Change;
 fn expectDiff(old: []const u8, new: []const u8, want: []const Change) !void {
     var d = try parallax.diffLines(std.testing.allocator, old, new, .{});
     defer d.deinit();
-    try std.testing.expectEqualSlices(Change, want, d.diff.changes);
+    try expect.equalSlices(Change, want, d.diff.changes);
 }
 
 test "identical inputs give no changes" {
@@ -51,7 +52,7 @@ test "the indentation heuristic picks the boundary git picks" {
     // is `git diff --no-indent-heuristic`.
     var plain = try parallax.diffLines(std.testing.allocator, old, new, .{ .indent_heuristic = false });
     defer plain.deinit();
-    try std.testing.expectEqualSlices(Change, &.{.{ .old_start = 4, .old_len = 0, .new_start = 4, .new_len = 3 }}, plain.diff.changes);
+    try expect.equalSlices(Change, &.{.{ .old_start = 4, .old_len = 0, .new_start = 4, .new_len = 3 }}, plain.diff.changes);
 }
 
 test "an insertion at either end stays there" {
@@ -73,27 +74,27 @@ test "hunks join when their context touches and split when it does not" {
     }
     var d = try parallax.diffLines(gpa, old.written(), new.written(), .{});
     defer d.deinit();
-    try std.testing.expectEqual(@as(usize, 3), d.diff.changes.len);
+    try expect.equal(@as(usize, 3), d.diff.changes.len);
     var it = d.diff.hunks(.{ .context = 3 });
     const first = it.next(.{}).?;
-    try std.testing.expectEqual(@as(usize, 2), first.changes.len);
-    try std.testing.expectEqual(@as(u32, 0), first.old_start);
-    try std.testing.expectEqual(@as(u32, 12), first.old_len);
+    try expect.equal(@as(usize, 2), first.changes.len);
+    try expect.equal(@as(u32, 0), first.old_start);
+    try expect.equal(@as(u32, 12), first.old_len);
     const second = it.next(.{}).?;
-    try std.testing.expectEqual(@as(usize, 1), second.changes.len);
-    try std.testing.expectEqual(@as(u32, 22), second.old_start);
-    try std.testing.expectEqual(@as(u32, 7), second.old_len);
+    try expect.equal(@as(usize, 1), second.changes.len);
+    try expect.equal(@as(u32, 22), second.old_start);
+    try expect.equal(@as(u32, 7), second.old_len);
     try std.testing.expect(it.next(.{}) == null);
     // One line of context leaves the first two too far apart; inter-hunk
     // context joins them again.
     var narrow = d.diff.hunks(.{ .context = 1 });
     var n: usize = 0;
     while (narrow.next(.{})) |_| n += 1;
-    try std.testing.expectEqual(@as(usize, 3), n);
+    try expect.equal(@as(usize, 3), n);
     var joined = d.diff.hunks(.{ .context = 1, .inter_hunk_context = 3 });
     n = 0;
     while (joined.next(.{})) |_| n += 1;
-    try std.testing.expectEqual(@as(usize, 2), n);
+    try expect.equal(@as(usize, 2), n);
 }
 
 test "hunks clamp their context at both ends of the file" {
@@ -101,7 +102,7 @@ test "hunks clamp their context at both ends of the file" {
     defer d.deinit();
     var it = d.diff.hunks(.{ .context = 3 });
     const h = it.next(.{}).?;
-    try std.testing.expectEqual(parallax.Hunk{ .old_start = 0, .old_len = 2, .new_start = 0, .new_len = 2, .changes = h.changes }, h);
+    try expect.equal(parallax.Hunk{ .old_start = 0, .old_len = 2, .new_start = 0, .new_len = 2, .changes = h.changes }, h);
     try std.testing.expect(it.next(.{}) == null);
 }
 
@@ -109,19 +110,19 @@ test "whitespace flags change what counts as equal, and ranges still index the r
     const gpa = std.testing.allocator;
     var plain = try parallax.diffLines(gpa, "a\nb  \nc\n", "a\nb\nc\n", .{});
     defer plain.deinit();
-    try std.testing.expectEqual(@as(usize, 1), plain.diff.changes.len);
+    try expect.equal(@as(usize, 1), plain.diff.changes.len);
     var relaxed = try parallax.diffLines(gpa, "a\nb  \nc\n", "a\nb\nc\n", .{ .compare = .{ .whitespace = .{ .at_eol = true } } });
     defer relaxed.deinit();
-    try std.testing.expectEqual(@as(usize, 0), relaxed.diff.changes.len);
+    try expect.equal(@as(usize, 0), relaxed.diff.changes.len);
     var inner = try parallax.diffLines(gpa, "a\nx    y\n", "a\nx y\n", .{ .compare = .{ .whitespace = .{ .change = true } } });
     defer inner.deinit();
-    try std.testing.expectEqual(@as(usize, 0), inner.diff.changes.len);
+    try expect.equal(@as(usize, 0), inner.diff.changes.len);
     var all = try parallax.diffLines(gpa, "\ta b\n", "ab\n", .{ .compare = .{ .whitespace = .{ .all = true } } });
     defer all.deinit();
-    try std.testing.expectEqual(@as(usize, 0), all.diff.changes.len);
+    try expect.equal(@as(usize, 0), all.diff.changes.len);
     var ranged = try parallax.diffLines(gpa, "a  \nb\nc\n", "a\nB\nc\n", .{ .compare = .{ .whitespace = .{ .at_eol = true } } });
     defer ranged.deinit();
-    try std.testing.expectEqualSlices(Change, &.{.{ .old_start = 1, .old_len = 1, .new_start = 1, .new_len = 1 }}, ranged.diff.changes);
+    try expect.equalSlices(Change, &.{.{ .old_start = 1, .old_len = 1, .new_start = 1, .new_len = 1 }}, ranged.diff.changes);
     try std.testing.expectEqualStrings("b\n", ranged.diff.old.get(ranged.diff.changes[0].old_start));
 }
 
@@ -129,11 +130,11 @@ test "histogram agrees with myers on a plain replacement and falls back where no
     const gpa = std.testing.allocator;
     var h = try parallax.diffLines(gpa, "a\nb\nc\nd\ne\n", "a\nb\nX\nd\ne\n", .{ .algorithm = .histogram });
     defer h.deinit();
-    try std.testing.expectEqualSlices(Change, &.{.{ .old_start = 2, .old_len = 1, .new_start = 2, .new_len = 1 }}, h.diff.changes);
+    try expect.equalSlices(Change, &.{.{ .old_start = 2, .old_len = 1, .new_start = 2, .new_len = 1 }}, h.diff.changes);
     const text = shakedown.corpus.repeat("x\n", 200);
     var f = try parallax.diffLines(gpa, text, text[0 .. text.len - 2], .{ .algorithm = .histogram });
     defer f.deinit();
-    try std.testing.expectEqual(parallax.Stat{ .added = 0, .removed = 1 }, f.diff.stat());
+    try expect.equal(parallax.Stat{ .added = 0, .removed = 1 }, f.diff.stat());
 }
 
 test "minimal and the give-up heuristics can part company" {
@@ -180,10 +181,10 @@ test "a noisy file keeps its shared lines as context" {
     }
     var d = try parallax.diffLines(gpa, old.written(), new.written(), .{});
     defer d.deinit();
-    try std.testing.expectEqual(@as(usize, 20), d.diff.changes.len);
+    try expect.equal(@as(usize, 20), d.diff.changes.len);
     for (d.diff.changes) |c| {
-        try std.testing.expectEqual(@as(u32, 2), c.old_len);
-        try std.testing.expectEqual(@as(u32, 2), c.new_len);
+        try expect.equal(@as(u32, 2), c.old_len);
+        try expect.equal(@as(u32, 2), c.new_len);
     }
 }
 
@@ -199,7 +200,7 @@ test "max_work falls back to one delete and one insert" {
     for (0..200) |i| try new.writer.print("line {d}\n", .{(i + 100) % 200});
     var capped = try parallax.diffLines(gpa, old.written(), new.written(), .{ .max_work = .fromRaw(1) });
     defer capped.deinit();
-    try std.testing.expectEqualSlices(Change, &.{.{ .old_start = 0, .old_len = 200, .new_start = 0, .new_len = 200 }}, capped.diff.changes);
+    try expect.equalSlices(Change, &.{.{ .old_start = 0, .old_len = 200, .new_start = 0, .new_len = 200 }}, capped.diff.changes);
     var full = try parallax.diffLines(gpa, old.written(), new.written(), .{});
     defer full.deinit();
     try std.testing.expect(full.diff.changes.len > 1);
@@ -207,7 +208,7 @@ test "max_work falls back to one delete and one insert" {
     // A cap the search never reaches leaves the script as it was.
     var generous = try parallax.diffLines(gpa, old.written(), new.written(), .{ .max_work = .fromRaw(1_000_000) });
     defer generous.deinit();
-    try std.testing.expectEqualSlices(Change, full.diff.changes, generous.diff.changes);
+    try expect.equalSlices(Change, full.diff.changes, generous.diff.changes);
 }
 
 test "a capped script still reproduces the new side" {
@@ -219,21 +220,21 @@ test "a capped script still reproduces the new side" {
 test "stat counts both sides of every run, and ratio the matched share" {
     var d = try parallax.diffLines(std.testing.allocator, "a\nb\nc\n", "a\nx\ny\nc\n", .{});
     defer d.deinit();
-    try std.testing.expectEqual(parallax.Stat{ .added = 2, .removed = 1 }, d.diff.stat());
+    try expect.equal(parallax.Stat{ .added = 2, .removed = 1 }, d.diff.stat());
     try std.testing.expectApproxEqAbs(@as(f64, 4.0 / 7.0), d.diff.ratio(), 1e-12);
     var empty = try parallax.diffLines(std.testing.allocator, "", "", .{});
     defer empty.deinit();
-    try std.testing.expectEqual(@as(f64, 1), empty.diff.ratio());
+    try expect.equal(@as(f64, 1), empty.diff.ratio());
 }
 
 test "the op iterator walks the whole script" {
     var d = try parallax.diffLines(std.testing.allocator, "a\nb\nc\nd\n", "a\nB\nc\nd\ne\n", .{});
     defer d.deinit();
     var it = d.diff.ops();
-    try std.testing.expectEqual(parallax.Op{ .equal = .{ .old = 0, .new = 0, .len = 1 } }, it.next().?);
-    try std.testing.expectEqual(parallax.Op{ .replace = .{ .old_start = 1, .old_len = 1, .new_start = 1, .new_len = 1 } }, it.next().?);
-    try std.testing.expectEqual(parallax.Op{ .equal = .{ .old = 2, .new = 2, .len = 2 } }, it.next().?);
-    try std.testing.expectEqual(parallax.Op{ .insert = .{ .old = 4, .new = 4, .len = 1 } }, it.next().?);
+    try expect.equal(parallax.Op{ .equal = .{ .old = 0, .new = 0, .len = 1 } }, it.next().?);
+    try expect.equal(parallax.Op{ .replace = .{ .old_start = 1, .old_len = 1, .new_start = 1, .new_len = 1 } }, it.next().?);
+    try expect.equal(parallax.Op{ .equal = .{ .old = 2, .new = 2, .len = 2 } }, it.next().?);
+    try expect.equal(parallax.Op{ .insert = .{ .old = 4, .new = 4, .len = 1 } }, it.next().?);
     try std.testing.expect(it.next() == null);
 }
 

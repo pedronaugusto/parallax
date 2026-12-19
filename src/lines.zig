@@ -1,6 +1,7 @@
 //! A text split into lines without copying it: the end offset of each line.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const Allocator = std.mem.Allocator;
 
@@ -94,7 +95,7 @@ test "the block and scalar line splits agree" {
             for (text[0..n]) |*c| c.* = if (gen.weighted(source, &.{ 1, odds - 1 }) == 0) '\n' else 'x';
             try split(std.testing.allocator, &a, text[0..n]);
             try splitScalar(std.testing.allocator, &b, text[0..n], 0);
-            try std.testing.expectEqualSlices(u32, b.items, a.items);
+            try expect.equalSlices(u32, b.items, a.items);
         }
     }.run, .{ .seed = 0x73706c69, .cases = 500 });
 }
@@ -105,14 +106,14 @@ test "split keeps the newline and keeps a last line without one" {
     defer ends.deinit(gpa);
     try split(gpa, &ends, "a\nbb\nc");
     const l: Lines = .{ .text = "a\nbb\nc", .ends = ends.items };
-    try std.testing.expectEqual(@as(u32, 3), l.len());
+    try expect.equal(@as(u32, 3), l.len());
     try std.testing.expectEqualStrings("a\n", l.get(0));
     try std.testing.expectEqualStrings("bb\n", l.get(1));
     try std.testing.expectEqualStrings("c", l.get(2));
     try std.testing.expectEqualStrings("bb\nc", l.span(1, 2));
     ends.clearRetainingCapacity();
     try split(gpa, &ends, "");
-    try std.testing.expectEqual(@as(usize, 0), ends.items.len);
+    try expect.equal(@as(usize, 0), ends.items.len);
 }
 
 /// Vector width for the byte scans, or null where the target has none.
@@ -180,8 +181,8 @@ test "the vector and scalar byte scans agree" {
             for (b[@min(na, nb)..nb]) |*c| c.* = 'a';
             if (nb > 0 and gen.boolean(source)) b[gen.intRange(source, usize, 0, nb - 1)] = 'c';
             const limit = gen.intRange(source, usize, 0, 209);
-            try std.testing.expectEqual(commonPrefixScalar(a[0..na], b[0..nb]), commonPrefixVector(a[0..na], b[0..nb]));
-            try std.testing.expectEqual(commonSuffixScalar(a[0..na], b[0..nb], limit), commonSuffixVector(a[0..na], b[0..nb], limit));
+            try expect.equal(commonPrefixScalar(a[0..na], b[0..nb]), commonPrefixVector(a[0..na], b[0..nb]));
+            try expect.equal(commonSuffixScalar(a[0..na], b[0..nb], limit), commonSuffixVector(a[0..na], b[0..nb], limit));
         }
     }.run, .{ .seed = 0x7363616e, .cases = 2000 });
 }

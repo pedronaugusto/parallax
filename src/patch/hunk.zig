@@ -13,6 +13,7 @@
 //! after a line, and anything else is refused.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const aegis = @import("aegis");
 const types = @import("types.zig");
 const Line = types.Line;
@@ -339,13 +340,13 @@ pub const HunkLines = struct {
 
 test "header numbers accept the u32 maximum and refuse decimal overflow" {
     const largest = parseHeader("@@ -4294967295,0 +4294967295,0 @@", .gnu).?;
-    try std.testing.expectEqual(@as(u64, std.math.maxInt(u32)), largest.old_start);
+    try expect.equal(@as(u64, std.math.maxInt(u32)), largest.old_start);
     try std.testing.expect(parseHeader("@@ -4294967296,0 +1,0 @@", .gnu) == null);
     try std.testing.expect(parseHeader("@@ -1,0 +99999999999999999999999,0 @@", .gnu) == null);
     try std.testing.expect(parseHeader("@@ -1,4294967296 +1,0 @@", .gnu) == null);
     // git's numbers are 64 bits, and past them it refuses too.
-    try std.testing.expectEqual(@as(u64, 4294967296), parseHeader("@@ -4294967296,0 +1,0 @@", .git).?.old_start);
-    try std.testing.expectEqual(std.math.maxInt(u64), parseHeader("@@ -1,0 +18446744073709551615,0 @@", .git).?.new_start);
+    try expect.equal(@as(u64, 4294967296), parseHeader("@@ -4294967296,0 +1,0 @@", .git).?.old_start);
+    try expect.equal(std.math.maxInt(u64), parseHeader("@@ -1,0 +18446744073709551615,0 @@", .git).?.new_start);
     try std.testing.expect(parseHeader("@@ -1,0 +18446744073709551616,0 @@", .git) == null);
 }
 
@@ -358,24 +359,24 @@ test "the readings differ at the end of a header and in what a hunk may hold" {
     // git does neither.
     const context_only = "@@ -1,2 +1,2 @@\n a\n b\n";
     _ = try scan(context_only, .{ .dialect = .gnu });
-    try std.testing.expectError(error.HunkWithoutChange, scan(context_only, .{ .dialect = .git }));
+    try expect.failure(error.HunkWithoutChange, scan(context_only, .{ .dialect = .git }));
     const recounted = try scan(context_only, .{ .dialect = .git, .recount = true });
-    try std.testing.expectEqual(@as(u64, 2), recounted.leading);
-    try std.testing.expectEqual(@as(u64, 2), recounted.trailing);
-    try std.testing.expectEqual(@as(usize, context_only.len), recounted.consumed);
+    try expect.equal(@as(u64, 2), recounted.leading);
+    try expect.equal(@as(u64, 2), recounted.trailing);
+    try expect.equal(@as(usize, context_only.len), recounted.consumed);
     const tab = "@@ -2,2 +2,2 @@\n-a\n+b\n\tc\n";
     _ = try scan(tab, .{ .dialect = .gnu });
-    try std.testing.expectError(error.UnexpectedLine, scan(tab, .{ .dialect = .git }));
+    try expect.failure(error.UnexpectedLine, scan(tab, .{ .dialect = .git }));
 }
 
 test "scan measures a hunk and stops where its counts do" {
     const text = "@@ -1,4 +1,4 @@ fn\n a\n-b\n+B\n c\n d\n@@ -9 +9 @@\n";
     const s = try scan(text, .{});
-    try std.testing.expectEqual(@as(u64, 1), s.leading);
-    try std.testing.expectEqual(@as(u64, 2), s.trailing);
-    try std.testing.expectEqual(@as(u64, 1), s.added);
-    try std.testing.expectEqual(@as(u64, 1), s.removed);
-    try std.testing.expectEqual(@as(u64, 6), s.lines);
+    try expect.equal(@as(u64, 1), s.leading);
+    try expect.equal(@as(u64, 2), s.trailing);
+    try expect.equal(@as(u64, 1), s.added);
+    try expect.equal(@as(u64, 1), s.removed);
+    try expect.equal(@as(u64, 6), s.lines);
     try std.testing.expectEqualStrings("fn", s.header.heading);
     try std.testing.expectEqualStrings("@@ -9 +9 @@\n", text[s.consumed..]);
 }
@@ -383,33 +384,33 @@ test "scan measures a hunk and stops where its counts do" {
 test "a no-newline marker is one line after a line, and the hunk takes it" {
     const text = "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\nrest\n";
     const s = try scan(text, .{});
-    try std.testing.expectEqual(@as(u64, 5), s.lines);
+    try expect.equal(@as(u64, 5), s.lines);
     try std.testing.expectEqualStrings("rest\n", text[s.consumed..]);
     var it: HunkLines = .init(text["@@ -1 +1 @@\n".len..s.consumed], .git);
     const removed = it.next().?;
-    try std.testing.expectEqual(Line.Kind.removed, removed.kind);
+    try expect.equal(Line.Kind.removed, removed.kind);
     try std.testing.expectEqualStrings("a", removed.text);
     try std.testing.expect(removed.no_newline);
     const added = it.next().?;
     try std.testing.expectEqualStrings("b", added.text);
     try std.testing.expect(added.no_newline);
     try std.testing.expect(it.next() == null);
-    try std.testing.expectEqual(@as(u64, 4), it.read);
+    try expect.equal(@as(u64, 4), it.read);
     // Git reads a short marker as no marker, and then as a line it refuses.
-    try std.testing.expectError(error.UnexpectedLine, scan("@@ -1 +1 @@\n-a\n\\ No\n+b\n", .{}));
+    try expect.failure(error.UnexpectedLine, scan("@@ -1 +1 @@\n-a\n\\ No\n+b\n", .{}));
     _ = try scan("@@ -1 +1 @@\n-a\n\\ No\n+b\n", .{ .dialect = .gnu });
 }
 
 test "the failing line is the one refused, or the one that never came" {
     var d: types.Diagnostics = .{};
-    try std.testing.expectError(error.UnexpectedLine, scan("@@ -1,2 +1,2 @@\n a\n*b\n", .{ .diagnostics = &d }));
-    try std.testing.expectEqual(@as(u32, 3), d.line);
-    try std.testing.expectError(error.HunkLengthMismatch, scan("@@ -1,2 +1,2 @@\n a\n", .{ .diagnostics = &d }));
-    try std.testing.expectEqual(@as(u32, 3), d.line);
-    try std.testing.expectError(error.HunkLengthMismatch, scan("@@ -1 +1 @@\n a", .{ .diagnostics = &d }));
-    try std.testing.expectEqual(@as(u32, 2), d.line);
-    try std.testing.expectError(error.InvalidHunkHeader, scan("@@ -1 +1 @@", .{ .diagnostics = &d }));
-    try std.testing.expectEqual(@as(u32, 1), d.line);
+    try expect.failure(error.UnexpectedLine, scan("@@ -1,2 +1,2 @@\n a\n*b\n", .{ .diagnostics = &d }));
+    try expect.equal(@as(u32, 3), d.line);
+    try expect.failure(error.HunkLengthMismatch, scan("@@ -1,2 +1,2 @@\n a\n", .{ .diagnostics = &d }));
+    try expect.equal(@as(u32, 3), d.line);
+    try expect.failure(error.HunkLengthMismatch, scan("@@ -1 +1 @@\n a", .{ .diagnostics = &d }));
+    try expect.equal(@as(u32, 2), d.line);
+    try expect.failure(error.InvalidHunkHeader, scan("@@ -1 +1 @@", .{ .diagnostics = &d }));
+    try expect.equal(@as(u32, 1), d.line);
 }
 
 test "a scan says which kinds of line end in CR LF, and a marker takes a line's newline" {
@@ -435,10 +436,10 @@ test "fuzz: a hunk header GNU reads, git reads the same, and a heading lies insi
             if (git) |header| try std.testing.expect(header.heading.len == 0 or (@intFromPtr(header.heading.ptr) >= @intFromPtr(line.ptr) and @intFromPtr(header.heading.ptr) + header.heading.len <= @intFromPtr(line.ptr) + line.len));
             const gnu = parseHeader(line, .gnu) orelse return;
             const wider = git orelse return error.TestUnexpectedResult;
-            try std.testing.expectEqual(gnu.old_start, wider.old_start);
-            try std.testing.expectEqual(gnu.old_len, wider.old_len);
-            try std.testing.expectEqual(gnu.new_start, wider.new_start);
-            try std.testing.expectEqual(gnu.new_len, wider.new_len);
+            try expect.equal(gnu.old_start, wider.old_start);
+            try expect.equal(gnu.old_len, wider.old_len);
+            try expect.equal(gnu.new_start, wider.new_start);
+            try expect.equal(gnu.new_len, wider.new_len);
         }
         fn body(_: void, c: *shakedown.Case) !void {
             var buffer: [64]u8 = undefined;

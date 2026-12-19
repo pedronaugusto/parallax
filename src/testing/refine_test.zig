@@ -1,6 +1,7 @@
 //! Generic sequences, the interner, and inline refinement.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const support = @import("support.zig");
@@ -21,7 +22,7 @@ test "a sequence of any type diffs through the interner as lines do" {
     defer d.deinit();
     for ([_]parallax.Algorithm{ .myers, .patience, .histogram }) |algorithm| {
         const changes = try d.sequences(&old_ids, &new_ids, .{ .classes = interner.classes(), .algorithm = algorithm }, .{});
-        try std.testing.expectEqualSlices(parallax.Change, &.{
+        try expect.equalSlices(parallax.Change, &.{
             .{ .old_start = 1, .old_len = 1, .new_start = 1, .new_len = 1 },
             .{ .old_start = 5, .old_len = 0, .new_start = 5, .new_len = 1 },
         }, changes);
@@ -49,16 +50,16 @@ test "sequences take a caller's anchors and indentation" {
         }
     };
     const heuristic = try d.sequences(&old, &new, .{ .classes = .fromRaw(5) }, Ctx{});
-    try std.testing.expectEqualSlices(parallax.Change, &.{.{ .old_start = 3, .old_len = 0, .new_start = 3, .new_len = 3 }}, heuristic);
+    try expect.equalSlices(parallax.Change, &.{.{ .old_start = 3, .old_len = 0, .new_start = 3, .new_len = 3 }}, heuristic);
     const plain = try d.sequences(&old, &new, .{ .classes = .fromRaw(5) }, .{});
-    try std.testing.expectEqualSlices(parallax.Change, &.{.{ .old_start = 4, .old_len = 0, .new_start = 4, .new_len = 3 }}, plain);
+    try expect.equalSlices(parallax.Change, &.{.{ .old_start = 4, .old_len = 0, .new_start = 4, .new_len = 3 }}, plain);
 }
 
 fn expectSpans(text: []const u8, spans: []const Span, want: []const struct { []const u8, bool }) !void {
-    try std.testing.expectEqual(want.len, spans.len);
+    try expect.equal(want.len, spans.len);
     for (spans, want) |s, w| {
         try std.testing.expectEqualStrings(w[0], text[s.start..][0..s.len]);
-        try std.testing.expectEqual(w[1], s.changed);
+        try expect.equal(w[1], s.changed);
     }
 }
 
@@ -69,7 +70,7 @@ test "refinement marks the words that changed, line by line" {
     const old = "keep\nlet x = compute(a, b);\nreturn x;\nkeep\n";
     const new = "keep\nlet y = compute(a, c);\nreturn y;\nkeep\n";
     const diff = try d.lines(old, new, .{});
-    try std.testing.expectEqual(@as(usize, 1), diff.changes.len);
+    try expect.equal(@as(usize, 1), diff.changes.len);
     const r = try d.refine(diff, diff.changes[0], .{});
     try expectSpans(old, r.old, &.{
         .{ "let ", false },    .{ "x", true }, .{ " = compute(a, ", false }, .{ "b", true }, .{ ");\n", false },
@@ -80,7 +81,7 @@ test "refinement marks the words that changed, line by line" {
         .{ "return ", false }, .{ "y", true }, .{ ";\n", false },
     });
     // The diff the refinement came from is undisturbed.
-    try std.testing.expectEqual(@as(u32, 1), diff.changes[0].old_start);
+    try expect.equal(@as(u32, 1), diff.changes[0].old_start);
 }
 
 test "refinement by characters, under a comparison, and of a pure insertion" {
@@ -98,7 +99,7 @@ test "refinement by characters, under a comparison, and of a pure insertion" {
 
     const added = try d.lines("a\n", "a\nb\nc", .{});
     const r = try d.refine(added, added.changes[0], .{});
-    try std.testing.expectEqual(@as(usize, 0), r.old.len);
+    try expect.equal(@as(usize, 0), r.old.len);
     try expectSpans("a\nb\nc", r.new, &.{ .{ "b\n", true }, .{ "c", true } });
 }
 

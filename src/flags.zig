@@ -4,6 +4,7 @@
 //! past either end without a bounds test.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const aegis = @import("aegis");
 
 pub const Flags = struct {
@@ -64,13 +65,13 @@ test "a run of clear flags is counted on both sides to the first set one or an e
     const f: Flags = .whole(&storage, 40);
     var other_storage: [32]u8 = undefined;
     const other: Flags = .whole(&other_storage, 30);
-    try std.testing.expectEqual(@as(u32, 30), f.unchangedRun(0, other, 0));
-    try std.testing.expectEqual(@as(u32, 20), f.unchangedRun(20, other, 0));
+    try expect.equal(@as(u32, 30), f.unchangedRun(0, other, 0));
+    try expect.equal(@as(u32, 20), f.unchangedRun(20, other, 0));
     f.set(13, true);
     other.set(25, true);
-    try std.testing.expectEqual(@as(u32, 13), f.unchangedRun(0, other, 0));
-    try std.testing.expectEqual(@as(u32, 0), f.unchangedRun(13, other, 0));
-    try std.testing.expectEqual(@as(u32, 11), f.unchangedRun(14, other, 14));
-    try std.testing.expectEqual(@as(u32, 5), f.unchangedRun(14, other, 20));
-    try std.testing.expectEqual(@as(u32, 0), f.unchangedRun(40, other, 0));
+    try expect.equal(@as(u32, 13), f.unchangedRun(0, other, 0));
+    try expect.equal(@as(u32, 0), f.unchangedRun(13, other, 0));
+    try expect.equal(@as(u32, 11), f.unchangedRun(14, other, 14));
+    try expect.equal(@as(u32, 5), f.unchangedRun(14, other, 20));
+    try expect.equal(@as(u32, 0), f.unchangedRun(40, other, 0));
 }

@@ -13,6 +13,7 @@
 //! comparisons of token ids.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const fit = @import("fit.zig");
 const Change = @import("change.zig").Change;
@@ -590,8 +591,8 @@ test "the overlap of one end with the other's start, as the reference finds it" 
             return out;
         }
     };
-    try std.testing.expectEqual(@as(u32, 0), commonOverlap(&ids.of(""), &ids.of("abcd")));
-    try std.testing.expectEqual(@as(u32, 3), commonOverlap(&ids.of("abc"), &ids.of("abcd")));
-    try std.testing.expectEqual(@as(u32, 0), commonOverlap(&ids.of("123456"), &ids.of("abcd")));
-    try std.testing.expectEqual(@as(u32, 3), commonOverlap(&ids.of("123456xxx"), &ids.of("xxxabcd")));
+    try expect.equal(@as(u32, 0), commonOverlap(&ids.of(""), &ids.of("abcd")));
+    try expect.equal(@as(u32, 3), commonOverlap(&ids.of("abc"), &ids.of("abcd")));
+    try expect.equal(@as(u32, 0), commonOverlap(&ids.of("123456"), &ids.of("abcd")));
+    try expect.equal(@as(u32, 3), commonOverlap(&ids.of("123456xxx"), &ids.of("xxxabcd")));
 }

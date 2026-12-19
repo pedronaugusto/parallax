@@ -13,6 +13,7 @@
 //! recursion would, which keeps `max_work` reproducible.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const Stop = @import("stop.zig").Stop;
 const Allocator = std.mem.Allocator;
 const assert = aegis.assert.invariant;
@@ -651,7 +652,7 @@ test "the windowed counts set aside what the direct scan does" {
             for (0..n) |i| {
                 if (dis[i] != 2) continue;
                 const direct = inDiscardableRun(dis[0..n], @intCast(i), 0, @intCast(n - 1));
-                try std.testing.expectEqual(direct, runs[i] & discard != 0);
+                try expect.equal(direct, runs[i] & discard != 0);
             }
         }
     }.run, .{ .seed = 0x77696e64, .cases = 400 });

@@ -2,6 +2,7 @@
 //! shakedown.check runs, shrinks and replays these properties and feeds the fuzzer.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const parallax = @import("../parallax.zig");
 const compare = @import("../compare.zig");
 
@@ -93,12 +94,12 @@ pub fn expectApplies(d: parallax.Diff) !void {
             try std.testing.expect(c.old_start > at_old);
             try std.testing.expect(c.new_start > at_new);
         }
-        try std.testing.expectEqual(c.old_start - at_old, c.new_start - at_new);
+        try expect.equal(c.old_start - at_old, c.new_start - at_new);
         try expectSameRun(d, at_old, at_new, c.old_start - at_old);
         at_old = c.old_start + c.old_len;
         at_new = c.new_start + c.new_len;
     }
-    try std.testing.expectEqual(d.old.len() - at_old, d.new.len() - at_new);
+    try expect.equal(d.old.len() - at_old, d.new.len() - at_new);
     try expectSameRun(d, at_old, at_new, d.old.len() - at_old);
 }
 
@@ -189,8 +190,8 @@ pub fn minimalOne(_: void, case: *shakedown.Case) !void {
     }
     const common = rows[n & 1][m];
     const st = diff.stat();
-    try std.testing.expectEqual(n - common, st.removed);
-    try std.testing.expectEqual(m - common, st.added);
+    try expect.equal(n - common, st.removed);
+    try expect.equal(m - common, st.added);
 }
 
 /// The hunks of `diff` are in bounds, ascend, hold their changes, and cover
@@ -219,7 +220,7 @@ fn expectHunks(diff: parallax.Diff, hunk_options: parallax.HunkOptions) !void {
         new_end = h.new_start + h.new_len;
         covered += h.changes.len;
     }
-    if (!hunk_options.ignore_blank_lines) try std.testing.expectEqual(diff.changes.len, covered);
+    if (!hunk_options.ignore_blank_lines) try expect.equal(diff.changes.len, covered);
 }
 
 /// Two random lines under every comparison: one form means a match, and
@@ -252,10 +253,10 @@ pub fn sameLineOne(_: void, case: *shakedown.Case) !void {
         .{ .ignore_case = true, .whitespace = .{ .change = true } },
     }) |c| {
         const same = compare.sameLine(pair[0], pair[1], c);
-        try std.testing.expectEqual(same, compare.sameLine(pair[1], pair[0], c));
+        try expect.equal(same, compare.sameLine(pair[1], pair[0], c));
         if (compare.sameForm(pair[0], pair[1], c)) {
             try std.testing.expect(same);
-            try std.testing.expectEqual(compare.hash(pair[0], c), compare.hash(pair[1], c));
+            try expect.equal(compare.hash(pair[0], c), compare.hash(pair[1], c));
         }
         try std.testing.expect(compare.sameLine(pair[0], pair[0], c));
     }
@@ -294,12 +295,12 @@ pub fn mergeOne(_: void, case: *shakedown.Case) !void {
     const m = try d.merge(base, ours, theirs, o);
     var at: u32 = 0;
     for (m.regions) |r| {
-        try std.testing.expectEqual(at, r.ours.start);
+        try expect.equal(at, r.ours.start);
         at += r.ours.len;
         try std.testing.expect(r.base.start + r.base.len <= m.base.len());
         try std.testing.expect(r.theirs.start + r.theirs.len <= m.theirs.len());
     }
-    try std.testing.expectEqual(m.ours.len(), at);
+    try expect.equal(m.ours.len(), at);
 
     var markers: std.Io.Writer.Allocating = .init(gpa);
     defer markers.deinit();
@@ -343,7 +344,7 @@ pub fn mergeOne(_: void, case: *shakedown.Case) !void {
             try read_theirs.appendSlice(gpa, c.theirs);
         },
     };
-    try std.testing.expectEqual(m.conflicts, conflicts);
+    try expect.equal(m.conflicts, conflicts);
     try std.testing.expectEqualStrings(as_ours.written(), read_ours.items);
     try std.testing.expectEqualStrings(as_theirs.written(), read_theirs.items);
 
@@ -361,7 +362,7 @@ pub fn mergeOne(_: void, case: *shakedown.Case) !void {
     defer out.deinit();
     try parallax.merge.write(&out.writer, kept, .{});
     try std.testing.expectEqualStrings(if (ours_changes.diff.changes.len == 0) base else ours, out.written());
-    try std.testing.expectEqual(@as(u32, 0), kept.conflicts);
+    try expect.equal(@as(u32, 0), kept.conflicts);
     const taken = try d.merge(base, base, theirs, o);
     out.clearRetainingCapacity();
     try parallax.merge.write(&out.writer, taken, .{});
@@ -409,8 +410,8 @@ fn expectSequenceMerge(d: *parallax.Differ, m: parallax.merge.Merge, o: parallax
         .style = o.style,
         .level = o.level,
     }, LineContent{ .ours = ours });
-    try std.testing.expectEqual(m.conflicts, sequence.conflicts);
-    try std.testing.expectEqualSlices(parallax.merge.Region, regions, sequence.regions);
+    try expect.equal(m.conflicts, sequence.conflicts);
+    try expect.equalSlices(parallax.merge.Region, regions, sequence.regions);
 }
 
 /// One random diff, every change refined: the spans tile the change's
@@ -452,18 +453,18 @@ pub fn refineOne(_: void, case: *shakedown.Case) !void {
 }
 
 fn expectTiles(lines: parallax.Lines, start: u32, len: u32, spans: []const parallax.Span, one_per_line: bool) !void {
-    if (len == 0) return std.testing.expectEqual(@as(usize, 0), spans.len);
+    if (len == 0) return expect.equal(@as(usize, 0), spans.len);
     var at = lines.start(start);
     for (spans) |span| {
-        try std.testing.expectEqual(at, span.start);
+        try expect.equal(at, span.start);
         try std.testing.expect(span.len != 0);
         const bytes = lines.text[span.start..][0..span.len];
-        if (std.mem.findScalar(u8, bytes, '\n')) |nl| try std.testing.expectEqual(bytes.len - 1, nl);
+        if (std.mem.findScalar(u8, bytes, '\n')) |nl| try expect.equal(bytes.len - 1, nl);
         if (one_per_line) try std.testing.expect(span.changed);
         at += span.len;
     }
-    try std.testing.expectEqual(lines.ends[start + len - 1], at);
-    if (one_per_line) try std.testing.expectEqual(@as(usize, len), spans.len);
+    try expect.equal(lines.ends[start + len - 1], at);
+    if (one_per_line) try expect.equal(@as(usize, len), spans.len);
 }
 
 /// Random id sequences under every algorithm: the script applies.
@@ -489,11 +490,11 @@ pub fn sequenceOne(_: void, case: *shakedown.Case) !void {
     var at_old: u32 = 0;
     var at_new: u32 = 0;
     for (changes) |c| {
-        try std.testing.expectEqualSlices(parallax.ClassId, old[at_old..c.old_start], new[at_new..c.new_start]);
+        try expect.equalSlices(parallax.ClassId, old[at_old..c.old_start], new[at_new..c.new_start]);
         at_old = c.old_start + c.old_len;
         at_new = c.new_start + c.new_len;
     }
-    try std.testing.expectEqualSlices(parallax.ClassId, old[at_old..n_old], new[at_new..n_new]);
+    try expect.equalSlices(parallax.ClassId, old[at_old..n_old], new[at_new..n_new]);
 }
 
 /// A random diff written as a patch: it parses back to its own hunks and
@@ -518,8 +519,8 @@ pub fn patchOne(_: void, case: *shakedown.Case) !void {
     }, .{});
     var p = try parallax.patch.parse(gpa, written.written(), .{});
     defer p.deinit();
-    if (diff.changes.len == 0) return std.testing.expectEqual(@as(usize, 0), p.files.len);
-    try std.testing.expectEqual(@as(usize, 1), p.files.len);
+    if (diff.changes.len == 0) return expect.equal(@as(usize, 0), p.files.len);
+    try expect.equal(@as(usize, 1), p.files.len);
     const file = p.files[0];
     try std.testing.expectEqualStrings("a/f", file.old_name.?);
     for (file.hunks) |h| {
@@ -529,8 +530,8 @@ pub fn patchOne(_: void, case: *shakedown.Case) !void {
             old_lines += @intFromBool(line.kind != .added);
             new_lines += @intFromBool(line.kind != .removed);
         }
-        try std.testing.expectEqual(h.old_len, old_lines);
-        try std.testing.expectEqual(h.new_len, new_lines);
+        try expect.equal(h.old_len, old_lines);
+        try expect.equal(h.new_len, new_lines);
     }
     for ([_]bool{ false, true }) |reverse| {
         var out: std.Io.Writer.Allocating = .init(gpa);
@@ -580,8 +581,8 @@ pub fn parseOne(_: void, case: *shakedown.Case) !void {
             old_lines += @intFromBool(line.kind != .added);
             new_lines += @intFromBool(line.kind != .removed);
         }
-        try std.testing.expectEqual(h.old_len, old_lines);
-        try std.testing.expectEqual(h.new_len, new_lines);
+        try expect.equal(h.old_len, old_lines);
+        try expect.equal(h.new_len, new_lines);
     };
 }
 
@@ -629,5 +630,5 @@ pub fn markersOne(_: void, case: *shakedown.Case) !void {
         try std.testing.expect(bytes.len != 0);
         at += bytes.len;
     }
-    try std.testing.expectEqual(marked.len, at);
+    try expect.equal(marked.len, at);
 }

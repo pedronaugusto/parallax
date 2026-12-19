@@ -5,7 +5,7 @@
 //! git's default since 2.14, which is why an added block lands on the brace
 //! a reader expects.
 
-const std = @import("std");
+const expect = @import("shakedown").expect;
 const assert = aegis.assert.invariant;
 /// Change flags shared by the algorithm entry points.
 pub const Flags = @import("flags.zig").Flags;
@@ -327,9 +327,9 @@ fn scoreCmp(x: Score, y: Score) i32 {
 }
 
 test "indentation counts tabs to the next stop and leaves vertical tab and form feed alone" {
-    try std.testing.expectEqual(@as(i32, 4), lineIndent("    x\n"));
-    try std.testing.expectEqual(@as(i32, 8), lineIndent("  \tx\n"));
-    try std.testing.expectEqual(@as(i32, -1), lineIndent("   \n"));
-    try std.testing.expectEqual(@as(i32, 0), lineIndent("\x0bx\n"));
-    try std.testing.expectEqual(@as(i32, 1), lineIndent(" \x0cx\n"));
+    try expect.equal(@as(i32, 4), lineIndent("    x\n"));
+    try expect.equal(@as(i32, 8), lineIndent("  \tx\n"));
+    try expect.equal(@as(i32, -1), lineIndent("   \n"));
+    try expect.equal(@as(i32, 0), lineIndent("\x0bx\n"));
+    try expect.equal(@as(i32, 1), lineIndent(" \x0cx\n"));
 }

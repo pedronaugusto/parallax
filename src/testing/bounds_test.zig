@@ -4,6 +4,7 @@
 //! and the deep inputs diff on a 64 KiB stack.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const shakedown = @import("shakedown");
 const parallax = @import("../parallax.zig");
 const gen = @import("gen");
@@ -34,7 +35,7 @@ test "a warm Differ allocates nothing, for any algorithm or a merge" {
             const warm = counts(&counting);
             _ = try d.lines(big.old, big.new, options);
             _ = try d.lines(small.old, small.new, options);
-            try std.testing.expectEqual(warm, counts(&counting));
+            try expect.equal(warm, counts(&counting));
         }
     }
     for ([_]parallax.Tokens{ .words, .chars, .bytes }) |tokens| {
@@ -43,7 +44,7 @@ test "a warm Differ allocates nothing, for any algorithm or a merge" {
             for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = tokens, .cleanup = cleanup });
             const warm = counts(&counting);
             for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = tokens, .cleanup = cleanup });
-            try std.testing.expectEqual(warm, counts(&counting));
+            try expect.equal(warm, counts(&counting));
         }
     }
     for ([_]parallax.merge.Style{ .merge, .diff3, .zdiff3 }) |style| {
@@ -51,7 +52,7 @@ test "a warm Differ allocates nothing, for any algorithm or a merge" {
         _ = try d.merge(triple.base, triple.ours, triple.theirs, options);
         const warm = counts(&counting);
         _ = try d.merge(triple.base, triple.ours, triple.theirs, options);
-        try std.testing.expectEqual(warm, counts(&counting));
+        try expect.equal(warm, counts(&counting));
     }
     // The same merge over ids.
     var ids: [3][]parallax.ClassId = undefined;
@@ -65,7 +66,7 @@ test "a warm Differ allocates nothing, for any algorithm or a merge" {
         _ = try d.mergeSequences(ids[0], ids[1], ids[2], options, .{});
         const warm = counts(&counting);
         _ = try d.mergeSequences(ids[0], ids[1], ids[2], options, .{});
-        try std.testing.expectEqual(warm, counts(&counting));
+        try expect.equal(warm, counts(&counting));
     }
 }
 
@@ -240,7 +241,7 @@ test "a stop flag raised before a diff leaves no work and a script that applies"
         defer pair.deinit(gpa);
         for ([_]parallax.Algorithm{ .myers, .patience, .histogram }) |algorithm| {
             const diff = try d.lines(pair.old, pair.new, .{ .algorithm = algorithm, .stop = &raised });
-            try std.testing.expectEqual(@as(u64, 0), d.work);
+            try expect.equal(@as(u64, 0), d.work);
             try support.expectApplies(diff);
         }
     }
@@ -249,10 +250,10 @@ test "a stop flag raised before a diff leaves no work and a script that applies"
     const m = try d.merge(triple.base, triple.ours, triple.theirs, .{ .stop = &raised });
     var at: u32 = 0;
     for (m.regions) |r| {
-        try std.testing.expectEqual(at, r.ours.start);
+        try expect.equal(at, r.ours.start);
         at += r.ours.len;
     }
-    try std.testing.expectEqual(m.ours.len(), at);
+    try expect.equal(m.ours.len(), at);
 }
 
 /// Raises its flag the first time patience asks about an anchor: a caller
@@ -292,11 +293,11 @@ test "a stop flag raised while a diff runs ends it early with a script that appl
     var at_old: u32 = 0;
     var at_new: u32 = 0;
     for (stopped) |c| {
-        try std.testing.expectEqualSlices(parallax.ClassId, old[at_old..c.old_start], new[at_new..c.new_start]);
+        try expect.equalSlices(parallax.ClassId, old[at_old..c.old_start], new[at_new..c.new_start]);
         at_old = c.old_start + c.old_len;
         at_new = c.new_start + c.new_len;
     }
-    try std.testing.expectEqualSlices(parallax.ClassId, old[at_old..], new[at_new..]);
+    try expect.equalSlices(parallax.ClassId, old[at_old..], new[at_new..]);
 }
 
 test "an input a u32 cannot index is refused" {
@@ -306,7 +307,7 @@ test "an input a u32 cannot index is refused" {
     const huge: []const u8 = @as([*]const u8, @ptrFromInt(0x1000))[0..len];
     var d: parallax.Differ = .init(std.testing.allocator);
     defer d.deinit();
-    try std.testing.expectError(error.InputTooLarge, d.lines(huge, "", .{}));
+    try expect.failure(error.InputTooLarge, d.lines(huge, "", .{}));
 }
 
 test "typed scratch retention keeps warm memory and releases it below the byte cap" {
@@ -320,7 +321,7 @@ test "typed scratch retention keeps warm memory and releases it below the byte c
     for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = .semantic });
     const warm = counts(&counting);
     d.shrink(.fromRaw(std.math.maxInt(usize)));
-    try std.testing.expectEqual(warm, counts(&counting));
+    try expect.equal(warm, counts(&counting));
     d.shrink(.fromRaw(0));
     try std.testing.expect(counting.deallocations > warm.frees);
     const released = counts(&counting);

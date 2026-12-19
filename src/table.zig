@@ -3,6 +3,7 @@
 //! form's hash; the bytes are compared only when two hashes meet.
 
 const std = @import("std");
+const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const compare_mod = @import("compare.zig");
 const fit = @import("fit.zig");
@@ -152,10 +153,10 @@ test "lines of one form share an id and the ids are dense" {
     texts.sides[0] = .{ .text = text, .ends = &ends };
     var ids: [4]u32 = undefined;
     try t.internLines(gpa, &texts, 0, 0, 4, &ids, .{});
-    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 0, 2 }, &ids);
+    try expect.equalSlices(u32, &.{ 0, 1, 0, 2 }, &ids);
     try t.reset(gpa, 4);
     try t.internLines(gpa, &texts, 0, 0, 4, &ids, .{ .whitespace = .{ .at_eol = true } });
-    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 0, 1 }, &ids);
+    try expect.equalSlices(u32, &.{ 0, 1, 0, 1 }, &ids);
 }
 
 test "the table grows past its first size and keeps every id" {
@@ -177,8 +178,8 @@ test "the table grows past its first size and keeps every id" {
     // A few at a time, so the table grows between lookups.
     var at: u32 = 0;
     while (at < 1000) : (at += 7) try t.internLines(gpa, &texts, 0, at, @min(at + 7, 1000), ids[at..], .{});
-    for (ids, 0..) |id, i| try std.testing.expectEqual(@as(u32, @intCast(i % 300)), id);
-    try std.testing.expectEqual(@as(u32, 300), t.classes);
+    for (ids, 0..) |id, i| try expect.equal(@as(u32, @intCast(i % 300)), id);
+    try expect.equal(@as(u32, 300), t.classes);
 }
 
 test "a run of one line keeps its id across batches and ranges" {
@@ -204,5 +205,5 @@ test "a run of one line keeps its id across batches and ranges" {
     try t.internLines(gpa, &texts, 0, 0, 37, ids[0..37], .{});
     try t.internLines(gpa, &texts, 0, 37, 100, ids[37..], .{});
     // Ids are given in the order values are first seen.
-    for (ids, want) |id, value| try std.testing.expectEqual(ids[std.mem.findScalar(u32, &want, value).?], id);
+    for (ids, want) |id, value| try expect.equal(ids[std.mem.findScalar(u32, &want, value).?], id);
 }
