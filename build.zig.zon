@@ -1,6 +1,6 @@
 .{
     .name = .parallax,
-    .version = "0.3.0",
+    .version = "0.4.0",
     .minimum_zig_version = "0.17.1",
     .fingerprint = 0x140e2288af413f97,
     .paths = .{ "build.zig", "build.zig.zon", "src", "docs", "README.md", "CHANGELOG.md", "LICENSE" },
@@ -12,8 +12,8 @@
     },
     .dev_dependencies = .{
         .preflight = .{
-            .url = "git+https://github.com/pedronaugusto/preflight#f88f05f60991d5b6a13030bcb26d853dc2a61c37",
-            .hash = "preflight-0.20.0-LX1Zwq9iNQCCGsxyhfusrwCa69phmCmEB6zLzFP_gK4b",
+            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.20.0#09f6b568a5eeba7231c8edb1909da63bd5b02c8e",
+            .hash = "preflight-0.20.0-LX1ZwkDVNQBGNfJlq0KJivr-u5cIgRcdj7TieC1gvzG-",
         },
 
         .shakedown = .{
