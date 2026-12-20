@@ -1,4 +1,5 @@
 {
+  "site": {"description": "Line diff, three-way merge and patches for Zig: git-exact output", "category": "text", "license": "MIT"},
   "policy": "family",
   "sources": [
     "src"
