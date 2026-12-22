@@ -305,6 +305,22 @@ pub fn merge(d: *Differ, base: []const u8, ours: []const u8, theirs: []const u8,
         result.regions = regions.items;
         return result;
     }
+    if (std.mem.eql(u8, base, ours)) {
+        try d.whole(.theirs, lens);
+        // a result borrows the workspace until the next call on `d`, as the file's contract says
+        result.regions = regions.items;
+        return result;
+    }
+    // Ours differs from base in bytes, but perhaps only in what the
+    // comparison ignores, and then the merge is theirs whole: only a diff
+    // tells, unless the comparison ignores nothing.
+    const theirs_unchanged = std.mem.eql(u8, base, theirs);
+    if (theirs_unchanged and options.compare.exact()) {
+        try d.whole(.ours, lens);
+        // a result borrows the workspace until the next call on `d`, as the file's contract says
+        result.regions = regions.items;
+        return result;
+    }
     const classes = try d.internAll(&texts, options.compare);
     const ids_b = d.ids.items[0..b.len()];
     const ids_o = d.ids.items[b.len()..][0..o.len()];
@@ -320,14 +336,14 @@ pub fn merge(d: *Differ, base: []const u8, ours: []const u8, theirs: []const u8,
     };
     d.changes.clearRetainingCapacity();
     d.changes_theirs.clearRetainingCapacity();
-    if (!std.mem.eql(u8, base, ours)) d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, ids_b, ids_o, run, &d.changes);
+    d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, ids_b, ids_o, run, &d.changes);
     if (d.changes.items.len == 0) {
         try d.whole(.theirs, lens);
         // a result borrows the workspace until the next call on `d`, as the file's contract says
         result.regions = regions.items;
         return result;
     }
-    if (!std.mem.eql(u8, base, theirs)) d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, ids_b, ids_t, run, &d.changes_theirs);
+    if (!theirs_unchanged) d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, ids_b, ids_t, run, &d.changes_theirs);
     if (d.changes_theirs.items.len == 0) {
         try d.whole(.ours, lens);
         // a result borrows the workspace until the next call on `d`, as the file's contract says
@@ -379,6 +395,15 @@ pub fn mergeSequences(d: *Differ, base_ids: []const class.ClassId, our_ids: []co
         try d.whole(if (std.mem.eql(u32, base, ours)) .unchanged else .same, lens);
         return .{ .regions = regions.items, .conflicts = 0 };
     }
+    // Nothing is ignored between ids: a side unlike base has a change.
+    if (std.mem.eql(u32, base, ours)) {
+        try d.whole(.theirs, lens);
+        return .{ .regions = regions.items, .conflicts = 0 };
+    }
+    if (std.mem.eql(u32, base, theirs)) {
+        try d.whole(.ours, lens);
+        return .{ .regions = regions.items, .conflicts = 0 };
+    }
     const run: core.Run = .{
         .algorithm = options.algorithm,
         .minimal = options.minimal,
@@ -390,16 +415,8 @@ pub fn mergeSequences(d: *Differ, base_ids: []const class.ClassId, our_ids: []co
     };
     d.changes.clearRetainingCapacity();
     d.changes_theirs.clearRetainingCapacity();
-    if (!std.mem.eql(u32, base, ours)) d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, base, ours, run, &d.changes);
-    if (d.changes.items.len == 0) {
-        try d.whole(.theirs, lens);
-        return .{ .regions = regions.items, .conflicts = 0 };
-    }
-    if (!std.mem.eql(u32, base, theirs)) d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, base, theirs, run, &d.changes_theirs);
-    if (d.changes_theirs.items.len == 0) {
-        try d.whole(.ours, lens);
-        return .{ .regions = regions.items, .conflicts = 0 };
-    }
+    d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, base, ours, run, &d.changes);
+    d.work += try core.diff(core.Plain, d.gpa, .{}, &d.scratch, base, theirs, run, &d.changes_theirs);
     const conflicts = try threeway.solve(.{
         .gpa = d.gpa,
         .core = &d.scratch,

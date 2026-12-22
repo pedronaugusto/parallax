@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `patch.apply` hashes the base's lines, and holds a hash for each, only once a hunk is not at its stated line.
 - A Myers diff that only adds, or only removes, one block of lines or ids costs a scan of the common ends, and no
   counts or search memory.
+- A merge where one side is the base interns and diffs nothing, for lines and for sequences. Lines merged under a
+  comparison that ignores something still diff ours where theirs is the base. With nothing to abandon, a canceled
+  task's call returns its result.
 
 ## [0.4.1] - 2026-12-20
 

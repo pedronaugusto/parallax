@@ -91,7 +91,8 @@ whole-file counts used by pruning.
 
 Myers counts both whole inputs, the common ends it trims included; where the trim
 leaves nothing on one side, the rest of the other is the change and nothing is
-counted. Its per-id `u32` count packs two saturating 16-bit counts; touched ids are cleared on each run.
+counted. Its per-id `u32` count packs two saturating 16-bit counts; touched ids
+are cleared on each run.
 Pruning sets aside unmatched and excessively common lines, while minimal mode
 keeps lines with a counterpart and disables the give-up shortcuts. The linear
 space search uses `i32` diagonals when their range fits, and `i64` otherwise.
@@ -149,8 +150,10 @@ a line end. Grapheme segmentation and domain tokenizers belong to callers,
 which can supply their own interned sequences.
 
 A merge interns all three texts in one table, diffs each side against base and
-passes both scripts to the region solver. Equal sides or an unchanged side have
-whole-side shortcuts. Refinement compares existing ids, avoiding repeated
+passes both scripts to the region solver. Equal sides or a side with base's own
+bytes have whole-side shortcuts, taken before anything is interned; only an
+unchanged theirs under a comparison that ignores something first needs ours
+diffed. Refinement compares existing ids, avoiding repeated
 splitting and hashing. Regions cover our side in order and distinguish
 unchanged, ours, theirs, same and conflict. Generic three-way merge uses the
 same solver; its `content` callback determines which tokens count as content

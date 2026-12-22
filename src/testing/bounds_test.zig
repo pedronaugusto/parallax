@@ -130,6 +130,31 @@ test "a Myers diff of one added or one removed block counts no line and searches
     }
 }
 
+test "a merge where one side is the base interns and diffs nothing" {
+    const gpa = std.testing.allocator;
+    const base = try numbered(gpa, 1000, 1000, "");
+    defer gpa.free(base);
+    const edited = try numbered(gpa, 1000, 400, "edited\n");
+    defer gpa.free(edited);
+    const base_ids: []const parallax.ClassId = &.{ .fromRaw(0), .fromRaw(1), .fromRaw(2) };
+    const edited_ids: []const parallax.ClassId = &.{ .fromRaw(0), .fromRaw(3), .fromRaw(2) };
+    for ([_]parallax.merge.Region.Kind{ .ours, .theirs }) |kind| {
+        var d: parallax.Differ = .init(gpa);
+        defer d.deinit();
+        const ours = kind == .ours;
+        const m = try d.merge(base, if (ours) edited else base, if (ours) base else edited, .{});
+        try expect.equal(@as(usize, 1), m.regions.len);
+        try expect.equal(kind, m.regions[0].kind);
+        try expect.equal(@as(usize, 0), d.table.slots.capacity);
+        try expect.equal(@as(usize, 0), d.ids.capacity);
+        const s = try d.mergeSequences(base_ids, if (ours) edited_ids else base_ids, if (ours) base_ids else edited_ids, .{ .classes = .fromRaw(4) }, .{});
+        try expect.equal(@as(usize, 1), s.regions.len);
+        try expect.equal(kind, s.regions[0].kind);
+        // What any diff sizes first.
+        try expect.equal(@as(usize, 0), d.scratch.flags_a.capacity);
+    }
+}
+
 /// A patch of one hunk, with no context, on line 500 of `numbered`.
 const one_line_patch = "--- a\n+++ b\n@@ -500 +500 @@\n-499\n+new\n";
 
