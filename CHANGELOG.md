@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Whole-function hunks (`function_context`) ask `heading` about each line once on the way to a hunk's end, however
   many changes the function holds.
 - `merge.mergeAlloc` allocates the merged text once, at its length.
+- Development on shakedown 0.8.2.
 
 ## [0.4.1] - 2026-12-20
 
