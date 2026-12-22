@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A merge where one side is the base interns and diffs nothing, for lines and for sequences. Lines merged under a
   comparison that ignores something still diff ours where theirs is the base. With nothing to abandon, a canceled
   task's call returns its result.
+- Whole-function hunks (`function_context`) ask `heading` about each line once on the way to a hunk's end, however
+  many changes the function holds.
 
 ## [0.4.1] - 2026-12-20
 

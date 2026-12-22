@@ -235,6 +235,10 @@ pub const HunkIterator = struct {
         const n_old: i64 = it.old.len();
         const n_new: i64 = it.new.len();
         var last = last_change;
+        // The first heading from some change's end on, -1 for none: it is
+        // the first from every later line up to it, so one walk down the
+        // file serves every change that joins.
+        var heading: ?i64 = null;
         while (true) {
             const l = changes[last];
             var lctx = ctx;
@@ -243,7 +247,9 @@ pub const HunkIterator = struct {
             var e1 = endOld(l) + lctx;
             var e2 = endNew(l) + lctx;
             if (!it.options.function_context) return .{ .old = e1, .new = e2, .change = last };
-            var fe1 = it.functionLine(context, endOld(l), n_old);
+            const ahead = if (heading) |h| h < 0 or h >= endOld(l) else false;
+            if (!ahead) heading = it.functionLine(context, endOld(l), n_old);
+            var fe1 = heading.?;
             while (fe1 > 0 and emptyLine(it.old, fe1 - 1)) fe1 -= 1;
             if (fe1 < 0) fe1 = n_old;
             if (fe1 > e1) {

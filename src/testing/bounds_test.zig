@@ -155,6 +155,38 @@ test "a merge where one side is the base interns and diffs nothing" {
     }
 }
 
+/// Finds no heading, counting the lines it is asked about.
+const NoHeading = struct {
+    asked: *usize,
+    pub fn heading(c: NoHeading, _: []const u8) ?[]const u8 {
+        c.asked.* += 1;
+        return null;
+    }
+};
+
+test "a whole-function hunk asks about each line once, however many changes it holds" {
+    const gpa = std.testing.allocator;
+    const old = try numbered(gpa, 1000, 1000, "");
+    defer gpa.free(old);
+    var new: std.ArrayList(u8) = .empty;
+    defer new.deinit(gpa);
+    // Every twentieth line edited.
+    for (0..1000) |i| try new.print(gpa, "{s}{d}\n", .{ if (i % 20 == 10) "edited " else "", i });
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const diff = try d.lines(old, new.items, .{});
+    try expect.equal(@as(usize, 50), diff.changes.len);
+    var asked: usize = 0;
+    const context: NoHeading = .{ .asked = &asked };
+    var it = diff.hunks(.{ .function_context = true });
+    const hunk = it.next(context).?;
+    try expect.equal(@as(u32, 1000), hunk.old_len);
+    try expect.equal(@as(usize, 50), hunk.changes.len);
+    try std.testing.expect(it.next(context) == null);
+    // Up from the first change, down from its end.
+    try expect.equal(@as(usize, 1000), asked);
+}
+
 /// A patch of one hunk, with no context, on line 500 of `numbered`.
 const one_line_patch = "--- a\n+++ b\n@@ -500 +500 @@\n-499\n+new\n";
 
