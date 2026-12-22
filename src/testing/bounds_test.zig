@@ -113,6 +113,25 @@ test "a merge interns the base's lines and, of each side, those from its first c
     try expect.equal(@as(u32, 0), m.conflicts);
 }
 
+/// A patch of one hunk, with no context, on line 500 of `numbered`.
+const one_line_patch = "--- a\n+++ b\n@@ -500 +500 @@\n-499\n+new\n";
+
+test "apply writes the lines between two edits in one piece" {
+    const gpa = std.testing.allocator;
+    const base = try numbered(gpa, 1000, 1000, "");
+    defer gpa.free(base);
+    const patched = try numbered(gpa, 1000, 499, "new\n");
+    defer gpa.free(patched);
+    var p = try parallax.patch.parse(gpa, one_line_patch, .{});
+    defer p.deinit();
+    var counting: shakedown.CountingWriter = .init(&.{}, .{ .keep = gpa });
+    defer counting.deinit();
+    try parallax.patch.apply(gpa, &counting.writer, base, p.files[0], .{}, null);
+    try std.testing.expectEqualStrings(patched, counting.written());
+    // The lines before the edit, the added line, the lines after it.
+    try expect.equal(@as(u64, 3), counting.drains);
+}
+
 /// The script's numbers, little-endian, hashed: the same on every target.
 fn scriptHash(changes: []const parallax.Change) u64 {
     var h: std.hash.Wyhash = .init(0);

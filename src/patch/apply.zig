@@ -127,12 +127,14 @@ const State = struct {
         s.after_newline = text[text.len - 1] == '\n';
     }
 
-    /// Write the base's lines up to and including 1-based line `last`.
+    /// Write the base's lines up to and including 1-based line `last`, in
+    /// one piece: only the base's last line can lack its newline. Past the
+    /// base's end there is nothing to write.
     fn copyTill(s: *State, last: i64) Io.Writer.Error!void {
-        while (s.frozen < last) {
-            s.frozen += 1;
-            if (s.frozen <= s.base.len()) try s.write(s.base.get(s.frozen - 1));
-        }
+        if (last <= s.frozen) return;
+        const end: u32 = @intCast(@min(last, s.inputLines()));
+        if (s.frozen < end) try s.write(s.base.span(s.frozen, end - s.frozen));
+        s.frozen = @intCast(last);
     }
 };
 
