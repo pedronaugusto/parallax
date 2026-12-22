@@ -9,6 +9,7 @@ const diff = @import("diff.zig");
 const Lines = @import("lines.zig").Lines;
 const Differ = diff.Differ;
 const compare_mod = @import("compare.zig");
+const aegis = @import("aegis");
 
 pub const Style = diff.MergeStyle;
 pub const Level = diff.MergeLevel;
@@ -160,11 +161,16 @@ pub fn mergeAlloc(
     var d: Differ = .init(gpa);
     defer d.deinit();
     const m = try d.merge(base, ours, theirs, options.merge);
-    var out: Io.Writer.Allocating = .init(gpa);
-    defer out.deinit();
-    write(&out.writer, m, options.write) catch return error.OutOfMemory;
+    // The regions and the options fix the text's length, so it is measured
+    // first, which copies nothing, and written into memory of that length.
+    var measured: Io.Writer.Discarding = .init(&.{});
+    write(&measured.writer, m, options.write) catch aegis.assert.never("a discarding writer takes every byte");
+    const len = std.math.cast(usize, measured.fullCount()) orelse return error.OutOfMemory;
+    const bytes = try gpa.alloc(u8, len);
+    var out: Io.Writer = .fixed(bytes);
+    write(&out, m, options.write) catch aegis.assert.never("a merge writes the length it measures");
     return .{
-        .bytes = try out.toOwnedSlice(),
+        .bytes = bytes,
         .conflicts = if (options.write.resolve == .markers) m.conflicts else 0,
         .gpa = gpa,
     };

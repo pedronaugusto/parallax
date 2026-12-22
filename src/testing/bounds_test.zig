@@ -155,6 +155,34 @@ test "a merge where one side is the base interns and diffs nothing" {
     }
 }
 
+test "mergeAlloc allocates its text once, at its length" {
+    const gpa = std.testing.allocator;
+    var fixed: shakedown.alloc.NoResize = .init(gpa);
+    const base = try numbered(gpa, 1000, 1000, "");
+    defer gpa.free(base);
+    const ours = try numbered(gpa, 1000, 400, "ours\n");
+    defer gpa.free(ours);
+    // A clean merge, then a conflict and its markers.
+    for ([_]usize{ 600, 400 }) |at| {
+        const theirs = try numbered(gpa, 1000, at, "theirs\n");
+        defer gpa.free(theirs);
+        var regions: std.testing.FailingAllocator = .init(fixed.allocator(), .{});
+        var d: parallax.Differ = .init(regions.allocator());
+        defer d.deinit();
+        const m = try d.merge(base, ours, theirs, .{});
+        var whole: std.testing.FailingAllocator = .init(fixed.allocator(), .{});
+        var merged = try parallax.merge.mergeAlloc(whole.allocator(), base, ours, theirs, .{});
+        defer merged.deinit();
+        try expect.equal(@as(u32, @intFromBool(at == 400)), merged.conflicts);
+        try expect.equal(regions.allocations + 1, whole.allocations);
+        try expect.equal(regions.allocated_bytes + merged.bytes.len, whole.allocated_bytes);
+        var written: std.Io.Writer.Allocating = .init(gpa);
+        defer written.deinit();
+        try parallax.merge.write(&written.writer, m, .{});
+        try std.testing.expectEqualStrings(written.written(), merged.bytes);
+    }
+}
+
 /// Finds no heading, counting the lines it is asked about.
 const NoHeading = struct {
     asked: *usize,

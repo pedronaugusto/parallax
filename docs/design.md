@@ -64,7 +64,8 @@ allocations. `shrink(keep)` releases all scratch if its total capacity exceeds
 fixed-size budget.
 
 `diffLines` makes a temporary workspace and copies ends and changes into an
-`OwnedDiff`; it still borrows input text. `mergeAlloc` owns rendered output.
+`OwnedDiff`; it still borrows input text. `mergeAlloc` owns rendered output,
+measured first and allocated once at its length.
 `Interner(T, Context)` owns its lookup storage and stored values, using the
 caller's hash/equality contract; values containing slices still require those
 slices to remain valid. These convenience owners each store their allocator
