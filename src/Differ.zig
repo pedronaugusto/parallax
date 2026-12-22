@@ -178,8 +178,8 @@ fn splitAll(d: *Differ, texts: []const []const u8) Error!table_mod.Texts {
     return out;
 }
 
-/// Intern every line of every side into `d.ids`, side after side. For two
-/// sides, the lines of the common prefix and suffix are hashed once.
+/// Intern every line of every side into `d.ids`, side after side. The lines
+/// a side shares with the first at either end take that side's ids.
 fn internAll(d: *Differ, texts: *const table_mod.Texts, compare: Compare) Allocator.Error!u32 {
     var total: usize = 0;
     for (texts.sides[0..texts.count]) |s| total += s.len();
@@ -187,21 +187,29 @@ fn internAll(d: *Differ, texts: *const table_mod.Texts, compare: Compare) Alloca
     try fit.resize(d.gpa, &d.ids, total);
     const ids = d.ids.items;
 
-    if (texts.count != 2) {
-        for (texts.sides[0..texts.count], 0..) |side, s| {
-            const off = texts.offsets[s];
-            try d.table.internLines(d.gpa, texts, s, 0, side.len(), ids[off..][0..side.len()], compare);
-        }
-        return d.table.classes;
+    const first = texts.sides[0];
+    const first_ids = ids[0..first.len()];
+    try d.table.internLines(d.gpa, texts, 0, 0, first.len(), first_ids, compare);
+    for (texts.sides[1..texts.count], 1..) |side, s| {
+        const shared = sharedEnds(first, side);
+        const side_ids = ids[texts.offsets[s]..][0..side.len()];
+        const tail_at = side.len() - shared.tail;
+        @memcpy(side_ids[0..shared.head], first_ids[0..shared.head]);
+        @memcpy(side_ids[tail_at..], first_ids[first.len() - shared.tail ..]);
+        try d.table.internLines(d.gpa, texts, s, shared.head, tail_at, side_ids[shared.head..tail_at], compare);
     }
+    return d.table.classes;
+}
 
-    const old = texts.sides[0];
-    const new = texts.sides[1];
+/// Lines two sides share at their starts and at their ends, none counted twice.
+const Shared = struct { head: u32, tail: u32 };
+
+/// Whole lines inside the common byte prefix, each ending in a newline, are
+/// the same line on both sides; so are whole lines inside the common suffix
+/// that start after a common newline.
+fn sharedEnds(old: lines_mod.Lines, new: lines_mod.Lines) Shared {
     const n_old = old.len();
     const n_new = new.len();
-    // Whole lines inside the common byte prefix, each ending in a newline,
-    // are the same line on both sides; so are whole lines inside the common
-    // suffix that start after a common newline.
     const prefix = lines_mod.commonPrefix(old.text, new.text);
     var head: u32 = 0;
     while (head < n_old and head < n_new and old.ends[head] <= prefix and old.text[old.ends[head] - 1] == '\n') head += 1;
@@ -209,13 +217,7 @@ fn internAll(d: *Differ, texts: *const table_mod.Texts, compare: Compare) Alloca
     const suffix = lines_mod.commonSuffix(old.text, new.text, @min(old.text.len, new.text.len) - head_bytes);
     var tail: u32 = 0;
     while (tail < n_old - head and tail < n_new - head and old.start(n_old - 1 - tail) > old.text.len - suffix) tail += 1;
-
-    try d.table.internLines(d.gpa, texts, 0, 0, n_old, ids[0..n_old], compare);
-    const new_ids = ids[n_old..];
-    @memcpy(new_ids[0..head], ids[0..head]);
-    @memcpy(new_ids[n_new - tail ..], ids[n_old - tail .. n_old]);
-    try d.table.internLines(d.gpa, texts, 1, head, n_new - tail, new_ids[head .. n_new - tail], compare);
-    return d.table.classes;
+    return .{ .head = head, .tail = tail };
 }
 
 /// The diff of two texts, line by line. The returned Diff borrows `old`,

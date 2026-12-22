@@ -35,6 +35,9 @@ pub const Table = struct {
     first: std.ArrayList(u32) = .empty,
     /// Private: how many distinct lines, which is the next id.
     classes: u32 = 0,
+    /// Private: how many lines were interned since `reset`, which the
+    /// tests read.
+    interned: u64 = 0,
 
     /// Lines hashed ahead of their lookups, each slot fetched while the
     /// others hash. At most 64, the bits of a mask.
@@ -51,6 +54,7 @@ pub const Table = struct {
     /// two versions of a file, and before that if more are.
     pub fn reset(t: *Table, gpa: Allocator, lines: usize) Allocator.Error!void {
         t.classes = 0;
+        t.interned = 0;
         t.first.clearRetainingCapacity();
         const want = std.math.ceilPowerOfTwoAssert(usize, @max(64, lines / 3 * 2));
         try fit.resize(gpa, &t.slots, want);
@@ -66,6 +70,7 @@ pub const Table = struct {
     pub fn internLines(t: *Table, gpa: Allocator, texts: *const Texts, side: usize, from: u32, to: u32, out: []u32, compare: Compare) Allocator.Error!void {
         const lines = texts.sides[side];
         const offset = texts.offsets[side];
+        t.interned += to - from;
         var hashes: [batch]u64 = undefined;
         // A line with the bytes of the line before has its id: a run of
         // blank lines or closing braces costs no hash or lookup.

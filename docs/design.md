@@ -84,9 +84,10 @@ The splitter has vector and scalar paths. The open-addressed line table packs a
 hash tag and id into a `u64` slot, with a separate first-line index for collision
 checks. It hashes comparison forms without a normalized copy, prefetches slots
 for batches of lines and reuses the preceding id for consecutive identical
-lines. For a two-sided call, whole lines in the common byte prefix and suffix
-reuse old-side ids on the new side. Every old-side line is still interned: this
-optimization does not change the whole-file counts used by pruning.
+lines. Whole lines a side shares with the first (the old text, or a merge's base)
+in their common byte prefix and suffix reuse the first side's ids. Every line of
+the first side is still interned: this optimization does not change the
+whole-file counts used by pruning.
 
 Myers counts both whole inputs before trimming common ends. Its per-id `u32`
 count packs two saturating 16-bit counts; touched ids are cleared on each run.

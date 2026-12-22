@@ -84,6 +84,35 @@ fn lineIds(gpa: std.mem.Allocator, text: []const u8, classes: *u32) ![]parallax.
     return ids.toOwnedSlice(gpa);
 }
 
+/// `count` lines, each its own number, with `text` in the place of line
+/// `at`; `at == count` replaces none.
+fn numbered(gpa: std.mem.Allocator, count: usize, at: usize, text: []const u8) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    for (0..count) |i| {
+        if (i == at) try out.appendSlice(gpa, text) else try out.print(gpa, "{d}\n", .{i});
+    }
+    return out.toOwnedSlice(gpa);
+}
+
+test "a merge interns the base's lines and, of each side, those from its first change to its last" {
+    const gpa = std.testing.allocator;
+    const base = try numbered(gpa, 1000, 1000, "");
+    defer gpa.free(base);
+    const ours = try numbered(gpa, 1000, 400, "ours\n");
+    defer gpa.free(ours);
+    const theirs = try numbered(gpa, 1000, 600, "theirs\n");
+    defer gpa.free(theirs);
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const m = try d.merge(base, ours, theirs, .{});
+    try expect.equal(@as(u64, 1002), d.table.interned);
+    try expect.equal(@as(u32, 1002), d.table.classes);
+    // Unchanged, ours, unchanged, theirs, unchanged.
+    try expect.equal(@as(usize, 5), m.regions.len);
+    try expect.equal(@as(u32, 0), m.conflicts);
+}
+
 /// The script's numbers, little-endian, hashed: the same on every target.
 fn scriptHash(changes: []const parallax.Change) u64 {
     var h: std.hash.Wyhash = .init(0);
