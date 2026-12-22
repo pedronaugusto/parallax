@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-22
+
 ### Changed
 
 - A merge hashes the base's lines and, of each side, only those between its first and last difference from the base.
