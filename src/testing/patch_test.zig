@@ -175,6 +175,24 @@ test "a base shifted by inserted lines applies with that offset" {
     try expect.equal(parallax.patch.HunkResult.rejected, results[0]);
 }
 
+fn applyMoved(gpa: std.mem.Allocator, file: parallax.patch.File) !void {
+    var results: [2]parallax.patch.HunkResult = undefined;
+    var buffer: [64]u8 = undefined;
+    var out: std.Io.Writer = .fixed(&buffer);
+    const base = "x\na \nb \nc\nd\ne \nf\n";
+    try parallax.patch.apply(gpa, &out, base, file, .{ .compare = .{ .whitespace = .{ .at_eol = true } } }, &results);
+    try std.testing.expectEqualStrings("x\na \nB\nc\nd\nE\nf\n", out.buffered());
+    for (results) |r| try expect.equal(@as(i32, 1), r.applied.offset);
+}
+
+test "a hunk after one that had to be looked for applies where it moved to, under a comparison too" {
+    const gpa = std.testing.allocator;
+    var p = try parallax.patch.parse(gpa, "--- a\n+++ b\n@@ -2 +2 @@\n-b\n+B\n@@ -5 +5 @@\n-e\n+E\n", .{});
+    defer p.deinit();
+    var fixed: shakedown.alloc.NoResize = .init(gpa);
+    try std.testing.checkAllAllocationFailures(fixed.allocator(), applyMoved, .{p.files[0]});
+}
+
 test "a reversed or already applied patch is noticed where GNU patch notices it" {
     const gpa = std.testing.allocator;
     const c = try corpus.Corpus.parse(reversed_corpus);

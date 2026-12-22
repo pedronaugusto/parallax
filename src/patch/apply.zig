@@ -17,15 +17,18 @@ const types = @import("types.zig");
 const Line = types.Line;
 const Hunk = types.Hunk;
 
-/// One line of the text a hunk looks for, with its hash.
+/// One line of the text a hunk looks for, with its hash once the base's
+/// lines have theirs (`State.hashes`), else 0.
 const Pattern = struct { text: []const u8, hash: u64 };
 
 const State = struct {
     gpa: Allocator,
     w: *Io.Writer,
     base: Lines,
-    hashes: []const u64,
     options: types.ApplyOptions,
+    /// Each base line's hash, from the first hunk that has to be looked for
+    /// on. A hunk that is where it says is compared with the lines there.
+    hashes: ?[]const u64 = null,
     /// Base lines, 1-based, already written or deleted.
     frozen: u32 = 0,
     /// How far the hunks so far were from where they said they were.
@@ -51,15 +54,30 @@ const State = struct {
             if (line < 1 or line > s.inputLines()) return false;
             const i: u32 = @intCast(line - 1);
             const p = pat[@intCast(pline - 1)];
-            if (s.hashes[i] != p.hash) return false;
+            if (s.hashes) |hashes| if (hashes[i] != p.hash) return false;
             if (!compare.sameForm(s.base.get(i), p.text, s.options.compare)) return false;
         }
         return true;
     }
 
+    fn hashOf(s: *const State, line: []const u8) u64 {
+        return compare.hash(line, s.options.compare);
+    }
+
+    /// Hash the base's lines and those looked for, once in an apply: a hash
+    /// settles most of the places a search tries.
+    fn hashLines(s: *State) Allocator.Error!void {
+        if (s.hashes != null) return;
+        const hashes = try s.gpa.alloc(u64, s.base.len());
+        for (hashes, 0..) |*h, i| h.* = s.hashOf(s.base.get(@intCast(i)));
+        for (s.pattern.items) |*p| p.hash = s.hashOf(p.text);
+        for (s.pattern_back.items) |*p| p.hash = s.hashOf(p.text);
+        s.hashes = hashes;
+    }
+
     /// GNU patch's `locate_hunk`: the 1-based base line the pattern's first
-    /// line goes on, or 0.
-    fn locate(s: *State, pat: []const Pattern, shape: Shape, fuzz: i64) i64 {
+    /// line goes on, or 0. `pat` is one of the state's own patterns.
+    fn locate(s: *State, pat: []const Pattern, shape: Shape, fuzz: i64) Allocator.Error!i64 {
         const first = shape.first;
         const prefix_context = shape.prefix_context;
         const suffix_context = shape.suffix_context;
@@ -102,6 +120,7 @@ const State = struct {
         const min_offset: i64 = if (max_pos_offset < 0) first_guess - max_where else if (max_neg_offset < 0) first_guess - min_where else 0;
         var shift = min_offset;
         while (shift <= max_offset) : (shift += 1) {
+            if (shift != min_offset) try s.hashLines();
             if (shift <= max_pos_offset and s.matches(pat, first_guess + shift, prefix_fuzz, suffix_fuzz)) {
                 s.offset += shift;
                 return first_guess + shift;
@@ -156,7 +175,7 @@ fn prepare(s: *State, pattern: *std.ArrayList(Pattern), h: Hunk, reverse: bool) 
     var prefix_context: i64 = -1;
     var context: i64 = 0;
     for (h.lines) |line| {
-        if (!adds(line.kind, reverse)) try pattern.append(s.gpa, .{ .text = line.text, .hash = compare.hash(line.text, s.options.compare) });
+        if (!adds(line.kind, reverse)) try pattern.append(s.gpa, .{ .text = line.text, .hash = if (s.hashes != null) s.hashOf(line.text) else 0 });
         if (line.kind == .context) {
             context += 1;
         } else {
@@ -188,12 +207,12 @@ fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) Allocator.Error!?ty
     var fuzz: i64 = 0;
     var where: i64 = 0;
     while (fuzz <= max_fuzz) : (fuzz += 1) {
-        where = s.locate(s.pattern.items, shape, fuzz);
+        where = try s.locate(s.pattern.items, shape, fuzz);
         if (where != 0) break;
         const flag = hint orelse continue;
         if (flag.*) continue;
         const offset = s.offset;
-        flag.* = s.locate(s.pattern_back.items, back, fuzz) != 0;
+        flag.* = try s.locate(s.pattern_back.items, back, fuzz) != 0;
         s.offset = offset;
     }
     if (where == 0) return null;
@@ -237,10 +256,8 @@ pub fn apply(
     defer ends.deinit(gpa);
     try lines_mod.split(gpa, &ends, base);
     const lines: Lines = .{ .text = base, .ends = ends.items };
-    const hashes = try gpa.alloc(u64, ends.items.len);
-    defer gpa.free(hashes);
-    for (hashes, 0..) |*h, i| h.* = compare.hash(lines.get(@intCast(i)), options.compare);
-    var s: State = .{ .gpa = gpa, .w = w, .base = lines, .hashes = hashes, .options = options };
+    var s: State = .{ .gpa = gpa, .w = w, .base = lines, .options = options };
+    defer if (s.hashes) |hashes| gpa.free(hashes);
     defer s.pattern.deinit(gpa);
     defer s.pattern_back.deinit(gpa);
     if (options.reversed_hint) |hint| hint.* = false;

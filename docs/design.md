@@ -190,7 +190,9 @@ two differ at those points only; the ranges, counts and markers are read once.
 Application owns temporary line/hash/search storage and streams to the caller's
 writer. Hunks apply in order without overlap. Search starts at the stated line
 plus the accumulated offset, then alternates after and before; `max_offset`
-bounds that search. If needed, increasing fuzz ignores context at the ends.
+bounds that search. The base's lines are hashed once, when a hunk first has to be
+searched for; a hunk at its stated line is compared with the lines there. If
+needed, increasing fuzz ignores context at the ends.
 Asymmetric context constrains a hunk to the appropriate file boundary. Kept
 context comes from the base, preserving the text ignored by fuzz. Reverse swaps
 added and removed lines; per-hunk results report position, offset, fuzz or

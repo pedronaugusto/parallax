@@ -132,6 +132,25 @@ test "apply writes the lines between two edits in one piece" {
     try expect.equal(@as(u64, 3), counting.drains);
 }
 
+test "apply holds no hash of the base's lines while every hunk is where it says" {
+    var fixed: shakedown.alloc.NoResize = .init(std.testing.allocator);
+    const gpa = std.testing.allocator;
+    const base = try numbered(gpa, 10_000, 10_000, "");
+    defer gpa.free(base);
+    var p = try parallax.patch.parse(gpa, one_line_patch, .{});
+    defer p.deinit();
+    var splitting: std.testing.FailingAllocator = .init(fixed.allocator(), .{});
+    var ends: std.ArrayList(u32) = .empty;
+    defer ends.deinit(splitting.allocator());
+    try parallax.lines.split(splitting.allocator(), &ends, base);
+    var applying: std.testing.FailingAllocator = .init(fixed.allocator(), .{});
+    var out: std.Io.Writer.Discarding = .init(&.{});
+    try parallax.patch.apply(applying.allocator(), &out.writer, base, p.files[0], .{}, null);
+    // Beyond the line ends, the hunk's own line: less than a byte per line
+    // of the base.
+    try std.testing.expect(applying.allocated_bytes - splitting.allocated_bytes < 10_000);
+}
+
 /// The script's numbers, little-endian, hashed: the same on every target.
 fn scriptHash(changes: []const parallax.Change) u64 {
     var h: std.hash.Wyhash = .init(0);
