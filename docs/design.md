@@ -89,8 +89,9 @@ in their common byte prefix and suffix reuse the first side's ids. Every line of
 the first side is still interned: this optimization does not change the
 whole-file counts used by pruning.
 
-Myers counts both whole inputs before trimming common ends. Its per-id `u32`
-count packs two saturating 16-bit counts; touched ids are cleared on each run.
+Myers counts both whole inputs, the common ends it trims included; where the trim
+leaves nothing on one side, the rest of the other is the change and nothing is
+counted. Its per-id `u32` count packs two saturating 16-bit counts; touched ids are cleared on each run.
 Pruning sets aside unmatched and excessively common lines, while minimal mode
 keeps lines with a counterpart and disables the give-up shortcuts. The linear
 space search uses `i32` diagonals when their range fits, and `i64` otherwise.

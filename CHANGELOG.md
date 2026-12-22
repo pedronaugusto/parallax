@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A merge hashes the base's lines and, of each side, only those between its first and last difference from the base.
 - `patch.apply` writes the base's lines between two edits in one `writeAll`.
 - `patch.apply` hashes the base's lines, and holds a hash for each, only once a hunk is not at its stated line.
+- A Myers diff that only adds, or only removes, one block of lines or ids costs a scan of the common ends, and no
+  counts or search memory.
 
 ## [0.4.1] - 2026-12-20
 

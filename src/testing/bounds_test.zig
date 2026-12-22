@@ -113,6 +113,23 @@ test "a merge interns the base's lines and, of each side, those from its first c
     try expect.equal(@as(u32, 0), m.conflicts);
 }
 
+test "a Myers diff of one added or one removed block counts no line and searches nothing" {
+    const gpa = std.testing.allocator;
+    const short = try numbered(gpa, 1000, 500, "");
+    defer gpa.free(short);
+    const long = try numbered(gpa, 1000, 500, "a\nb\na\n499\n");
+    defer gpa.free(long);
+    for ([_][2][]const u8{ .{ short, long }, .{ long, short } }) |pair| {
+        var d: parallax.Differ = .init(gpa);
+        defer d.deinit();
+        const diff = try d.lines(pair[0], pair[1], .{});
+        try expect.equal(@as(usize, 1), diff.changes.len);
+        try support.expectApplies(diff);
+        try expect.equal(@as(usize, 0), d.scratch.myers.counts.capacity);
+        try expect.equal(@as(usize, 0), d.scratch.myers.kvd32.capacity);
+    }
+}
+
 /// A patch of one hunk, with no context, on line 500 of `numbered`.
 const one_line_patch = "--- a\n+++ b\n@@ -500 +500 @@\n-499\n+new\n";
 

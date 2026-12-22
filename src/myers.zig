@@ -135,6 +135,9 @@ pub fn whole(c: *Context, a: []const u32, b: []const u32, fa: Flags, fb: Flags) 
         end_a -= 1;
         end_b -= 1;
     }
+    // Nothing left on one side: no line of the other's rest has a match.
+    if (start == end_a) return fb.setRange(@intCast(start), @intCast(end_b - start));
+    if (start == end_b) return fa.setRange(@intCast(start), @intCast(end_a - start));
 
     // Each line's count in each whole file, before the trim, as git counts
     // them: the counts change the answer. Only whether a count is zero and
