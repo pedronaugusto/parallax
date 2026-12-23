@@ -10,12 +10,16 @@
 //! The script is a list of runs, equal, deleted or inserted, each with its
 //! length and where it starts on each side; the reference's text
 //! operations become moves of those bounds, and its text comparisons
-//! comparisons of token ids.
+//! comparisons of token ids. Every pass is linear in the script: it rewrites
+//! the runs in place, one index reading and one writing, and where the
+//! reference goes back over what it has read, the sums it would find again
+//! are kept beside each equality instead.
 
 const std = @import("std");
 const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const fit = @import("fit.zig");
+const Stop = @import("stop.zig").Stop;
 const Change = @import("change.zig").Change;
 
 /// What `Differ.refine` does to the token script before it becomes spans.
@@ -30,27 +34,39 @@ pub const Cleanup = enum {
     efficiency,
 };
 
-const Kind = enum(u8) { equal, delete, insert };
+/// What a cleanup can fail with: memory, or the caller's task canceled.
+pub const Error = Allocator.Error || std.Io.Cancelable;
+
+/// `dropped` is an equality a pass has decided against, until `split` makes
+/// it a deletion and an insertion.
+const Kind = enum(u8) { equal, delete, insert, dropped };
 
 /// One run of the script. `old` and `new` are where it starts on each
 /// side; an equality covers `len` tokens of both, a deletion of the old
 /// side and an insertion of the new.
 const Op = struct { kind: Kind, len: u32, old: u32, new: u32 };
 
+/// An equality still in play: its run, and the tokens changed between the
+/// equality before it and it.
+const Equality = struct { at: u32, inserted: u32, deleted: u32 };
+
 pub const Buffers = struct {
     ops: std.ArrayList(Op) = .empty,
-    /// Indices of the equalities still in play.
-    stack: std.ArrayList(u32) = .empty,
+    /// The equalities still in play, in order.
+    stack: std.ArrayList(Equality) = .empty,
+    /// `commonOverlap`'s.
+    borders: std.ArrayList(u32) = .empty,
 
     pub fn deinit(b: *Buffers, gpa: Allocator) void {
         b.ops.deinit(gpa);
         b.stack.deinit(gpa);
+        b.borders.deinit(gpa);
         b.* = undefined;
     }
 
     /// Bytes held.
     pub fn capacity(b: *const Buffers) fit.Bytes {
-        return fit.add(fit.bytes(b.ops), fit.bytes(b.stack));
+        return fit.add(fit.add(fit.bytes(b.ops), fit.bytes(b.stack)), fit.bytes(b.borders));
     }
 };
 
@@ -79,21 +95,29 @@ pub const Input = struct {
     new: Side,
     /// For `.efficiency`: what one edit costs, in tokens.
     edit_cost: u32,
+    /// The caller's flag, read before each pass: once it is raised the
+    /// script stays as it came.
+    stop: ?*const Stop = null,
+    /// The caller's Io, asked before each pass whether the calling task is
+    /// canceled.
+    io: ?std.Io = null,
 };
 
 /// Clean up `changes`, a script over `in.old.ids` and `in.new.ids`, in
 /// place.
-pub fn run(in: Input, cleanup: Cleanup, changes: *std.ArrayList(Change)) Allocator.Error!void {
+pub fn run(in: Input, cleanup: Cleanup, changes: *std.ArrayList(Change)) Error!void {
     if (cleanup == .none) return;
     var s: Script = .{ .in = in, .ops = &in.buffers.ops };
+    if (!try s.goOn()) return;
     try s.load(changes.items);
-    switch (cleanup) {
-        .none => {},
+    const finished = switch (cleanup) {
+        .none => unreachable, // unreachable: returned above
         .semantic => try s.semantic(),
         .efficiency => try s.efficiency(),
-    }
+    };
+    if (!finished) return;
     changes.clearRetainingCapacity();
-    try s.store(changes);
+    try s.store(changes, cleanup == .semantic);
 }
 
 const Script = struct {
@@ -105,20 +129,24 @@ const Script = struct {
     }
 
     /// Where `op` starts on the side its tokens are read from.
-    fn at(op: Op) u32 {
+    fn startOf(op: Op) u32 {
         return if (op.kind == .insert) op.new else op.old;
     }
 
     fn ids(s: *const Script, op: Op) []const u32 {
-        return s.side(op.kind).ids[at(op)..][0..op.len];
+        return s.side(op.kind).ids[startOf(op)..][0..op.len];
     }
 
     fn bytes(s: *const Script, op: Op) []const u8 {
-        return s.side(op.kind).bytes(at(op), op.len);
+        return s.side(op.kind).bytes(startOf(op), op.len);
     }
 
-    fn insertOp(s: *Script, index: usize, op: Op) Allocator.Error!void {
-        try s.ops.insert(s.in.gpa, index, op);
+    /// Whether to go on to the next pass: false once the caller's flag is
+    /// raised.
+    fn goOn(s: *const Script) std.Io.Cancelable!bool {
+        if (s.in.io) |io| try io.checkCancel();
+        const flag = s.in.stop orelse return true;
+        return flag.load(.monotonic) == .no;
     }
 
     /// The script as runs: each change's deletion before its insertion,
@@ -140,22 +168,62 @@ const Script = struct {
     }
 
     /// The runs as changes, empty runs dropped and edits that come to
-    /// touch made one.
-    fn store(s: *const Script, out: *std.ArrayList(Change)) Allocator.Error!void {
-        var open: ?Change = null;
-        for (s.ops.items) |op| {
-            if (op.len == 0) continue;
-            if (op.kind == .equal) {
-                if (open) |c| try out.append(s.in.gpa, c);
-                open = null;
+    /// touch made one. With `overlaps`, the last step of the semantic
+    /// cleanup on the way: where a deletion ends with what the insertion
+    /// after it starts with, or the other way round, and that overlap is at
+    /// least half of either, it becomes an equality.
+    fn store(s: *const Script, out: *std.ArrayList(Change), overlaps: bool) Allocator.Error!void {
+        const ops = s.ops.items;
+        var changes: Changes = .{ .gpa = s.in.gpa, .out = out };
+        var at: usize = 0;
+        while (at < ops.len) : (at += 1) {
+            const del = ops[at];
+            if (!overlaps or at + 1 == ops.len or del.kind != .delete or ops[at + 1].kind != .insert) {
+                try changes.add(del);
                 continue;
             }
-            var c = open orelse Change{ .old_start = op.old, .old_len = 0, .new_start = op.new, .new_len = 0 };
-            if (op.kind == .delete) c.old_len += op.len else c.new_len += op.len;
-            open = c;
+            at += 1;
+            const ins = ops[at];
+            const del_ids = s.ids(del);
+            const ins_ids = s.ids(ins);
+            const borders = &s.in.buffers.borders;
+            const forward = try commonOverlap(s.in.gpa, borders, del_ids, ins_ids);
+            const backward = try commonOverlap(s.in.gpa, borders, ins_ids, del_ids);
+            if (forward >= backward and (2 * forward >= del.len or 2 * forward >= ins.len)) {
+                try changes.add(.{ .kind = .delete, .len = del.len - forward, .old = del.old, .new = del.new });
+                try changes.add(.{ .kind = .equal, .len = forward, .old = del.old + del.len - forward, .new = ins.new });
+                try changes.add(.{ .kind = .insert, .len = ins.len - forward, .old = del.old + del.len, .new = ins.new + forward });
+            } else if (forward < backward and (2 * backward >= del.len or 2 * backward >= ins.len)) {
+                try changes.add(.{ .kind = .insert, .len = ins.len - backward, .old = del.old, .new = ins.new });
+                try changes.add(.{ .kind = .equal, .len = backward, .old = del.old, .new = ins.new + ins.len - backward });
+                try changes.add(.{ .kind = .delete, .len = del.len - backward, .old = del.old + backward, .new = ins.new + ins.len });
+            } else {
+                try changes.add(del);
+                try changes.add(ins);
+            }
         }
-        if (open) |c| try out.append(s.in.gpa, c);
+        try changes.close();
     }
+
+    /// Runs, in order, gathered into changes.
+    const Changes = struct {
+        gpa: Allocator,
+        out: *std.ArrayList(Change),
+        open: ?Change = null,
+
+        fn add(c: *Changes, op: Op) Allocator.Error!void {
+            if (op.len == 0) return;
+            if (op.kind == .equal) return c.close();
+            var change = c.open orelse Change{ .old_start = op.old, .old_len = 0, .new_start = op.new, .new_len = 0 };
+            if (op.kind == .delete) change.old_len += op.len else change.new_len += op.len;
+            c.open = change;
+        }
+
+        fn close(c: *Changes) Allocator.Error!void {
+            if (c.open) |change| try c.out.append(c.gpa, change);
+            c.open = null;
+        }
+    };
 
     // ---- the merge pass ------------------------------------------------
 
@@ -163,98 +231,89 @@ const Script = struct {
     /// deletion and one insertion with what they share at either end moved
     /// into the equalities, neighbouring equalities joined, then any edit
     /// that ends or starts with the equality beside it shifted over it;
-    /// again until no shift is left.
-    fn merge(s: *Script) Allocator.Error!void {
+    /// again until no shift is left. False when the caller asked to stop.
+    fn merge(s: *Script) Error!bool {
         while (true) {
+            if (!try s.goOn()) return false;
             try s.gather();
-            if (!s.shiftOver()) return;
+            if (!s.shiftOver()) return true;
         }
     }
 
     fn gather(s: *Script) Allocator.Error!void {
-        const ops = s.ops;
-        const end_old: u32 = @intCast(s.in.old.ids.len);
-        const end_new: u32 = @intCast(s.in.new.ids.len);
-        // A dummy equality at the end closes the last run of edits.
-        try ops.append(s.in.gpa, .{ .kind = .equal, .len = 0, .old = end_old, .new = end_new });
-        var pointer: usize = 0;
-        var count_delete: usize = 0;
-        var count_insert: usize = 0;
-        // Where the run of edits starts, and what it deletes and inserts.
+        const gpa = s.in.gpa;
+        // A dummy equality at the end closes the last run of edits, and one
+        // before a script that starts with edits takes what those share at
+        // their start.
+        const leads = s.ops.items.len != 0 and s.ops.items[0].kind != .equal;
+        if (leads) {
+            const first = s.ops.items[0];
+            try s.ops.insert(gpa, 0, .{ .kind = .equal, .len = 0, .old = first.old, .new = first.new });
+        }
+        try s.ops.append(gpa, .{ .kind = .equal, .len = 0, .old = @intCast(s.in.old.ids.len), .new = @intCast(s.in.new.ids.len) });
+        const ops = s.ops.items;
+        // The runs written so far. Each run of edits comes out as no more
+        // runs than went in, so the writing never passes the reading.
+        var out: usize = 0;
+        // The run of edits being read: its runs, where it starts, and what
+        // it deletes and inserts.
+        var edits: usize = 0;
         var run_old: u32 = 0;
         var run_new: u32 = 0;
         var delete_len: u32 = 0;
         var insert_len: u32 = 0;
-        while (pointer < ops.items.len) {
-            const op = ops.items[pointer];
+        for (0..ops.len) |at| {
+            var op = ops[at];
             if (op.kind != .equal) {
-                if (count_delete + count_insert == 0) {
+                if (edits == 0) {
                     run_old = op.old;
                     run_new = op.new;
                 }
-                if (op.kind == .insert) {
-                    count_insert += 1;
-                    insert_len += op.len;
-                } else {
-                    count_delete += 1;
-                    delete_len += op.len;
-                }
-                pointer += 1;
+                edits += 1;
+                if (op.kind == .insert) insert_len += op.len else delete_len += op.len;
                 continue;
             }
-            if (count_delete + count_insert > 1) {
-                if (count_delete != 0 and count_insert != 0) {
-                    // What both start with goes to the equality before.
-                    const prefix = commonPrefix(s.in.new.ids[run_new..][0..insert_len], s.in.old.ids[run_old..][0..delete_len]);
-                    if (prefix != 0) {
-                        const x = @as(isize, @intCast(pointer)) - @as(isize, @intCast(count_delete + count_insert)) - 1;
-                        if (x >= 0 and ops.items[@intCast(x)].kind == .equal) {
-                            ops.items[@intCast(x)].len += prefix;
-                        } else {
-                            try s.insertOp(0, .{ .kind = .equal, .len = prefix, .old = run_old, .new = run_new });
-                            pointer += 1;
-                        }
-                        run_old += prefix;
-                        run_new += prefix;
-                        delete_len -= prefix;
-                        insert_len -= prefix;
-                    }
-                    // What both end with goes to the equality after.
-                    const suffix = commonSuffix(s.in.new.ids[run_new..][0..insert_len], s.in.old.ids[run_old..][0..delete_len]);
-                    if (suffix != 0) {
-                        const eq = &ops.items[pointer];
-                        eq.len += suffix;
-                        eq.old -= suffix;
-                        eq.new -= suffix;
-                        delete_len -= suffix;
-                        insert_len -= suffix;
-                    }
-                }
-                const first = pointer - count_delete - count_insert;
-                var merged: [2]Op = undefined;
-                var n: usize = 0;
+            if (edits == 0 and out != 0) {
+                // Beside the equality before: one.
+                ops[out - 1].len += op.len;
+                continue;
+            }
+            if (edits == 1) {
+                ops[out] = ops[at - 1];
+                out += 1;
+            } else if (edits > 1) {
+                // What both start with goes to the equality before.
+                const prefix = commonPrefix(s.in.new.ids[run_new..][0..insert_len], s.in.old.ids[run_old..][0..delete_len]);
+                ops[out - 1].len += prefix;
+                run_old += prefix;
+                run_new += prefix;
+                delete_len -= prefix;
+                insert_len -= prefix;
+                // What both end with goes to the equality after.
+                const suffix = commonSuffix(s.in.new.ids[run_new..][0..insert_len], s.in.old.ids[run_old..][0..delete_len]);
+                op.len += suffix;
+                op.old -= suffix;
+                op.new -= suffix;
+                delete_len -= suffix;
+                insert_len -= suffix;
                 if (delete_len != 0) {
-                    merged[n] = .{ .kind = .delete, .len = delete_len, .old = run_old, .new = run_new };
-                    n += 1;
+                    ops[out] = .{ .kind = .delete, .len = delete_len, .old = run_old, .new = run_new };
+                    out += 1;
                 }
                 if (insert_len != 0) {
-                    merged[n] = .{ .kind = .insert, .len = insert_len, .old = run_old + delete_len, .new = run_new };
-                    n += 1;
+                    ops[out] = .{ .kind = .insert, .len = insert_len, .old = run_old + delete_len, .new = run_new };
+                    out += 1;
                 }
-                try ops.replaceRange(s.in.gpa, first, count_delete + count_insert, merged[0..n]);
-                pointer = first + n + 1;
-            } else if (pointer != 0 and ops.items[pointer - 1].kind == .equal) {
-                ops.items[pointer - 1].len += op.len;
-                _ = ops.orderedRemove(pointer);
-            } else {
-                pointer += 1;
             }
-            count_insert = 0;
-            count_delete = 0;
+            ops[out] = op;
+            out += 1;
+            edits = 0;
             delete_len = 0;
             insert_len = 0;
         }
-        if (ops.items[ops.items.len - 1].len == 0) _ = ops.pop();
+        if (ops[out - 1].len == 0) out -= 1;
+        s.ops.shrinkRetainingCapacity(out);
+        if (leads and ops[0].len == 0) _ = s.ops.orderedRemove(0);
     }
 
     /// The second pass of the merge: an edit between two
@@ -262,184 +321,178 @@ const Script = struct {
     /// after, moves over it, and the two equalities become one. True when
     /// one moved.
     fn shiftOver(s: *Script) bool {
-        const ops = s.ops;
+        const ops = s.ops.items;
+        if (ops.len < 3) return false;
         var changed = false;
-        var pointer: usize = 1;
-        while (pointer + 1 < ops.items.len) : (pointer += 1) {
-            const before = ops.items[pointer - 1];
-            const edit = ops.items[pointer];
-            const after = ops.items[pointer + 1];
-            if (before.kind != .equal or after.kind != .equal) continue;
-            const edit_ids = s.ids(edit);
-            if (std.mem.endsWith(u32, edit_ids, s.ids(before))) {
-                // Over the equality before: the edit starts where it did.
-                if (before.len != 0) {
-                    ops.items[pointer].old = before.old;
-                    ops.items[pointer].new = before.new;
-                    ops.items[pointer + 1].len += before.len;
-                    ops.items[pointer + 1].old -= before.len;
-                    ops.items[pointer + 1].new -= before.len;
+        // The runs up to `at` are written, and `next` is the one after it.
+        var at: usize = 1;
+        var next: usize = 2;
+        while (next < ops.len) {
+            const before = ops[at - 1];
+            const edit = ops[at];
+            var after = ops[next];
+            if (before.kind == .equal and after.kind == .equal) {
+                const edit_ids = s.ids(edit);
+                if (std.mem.endsWith(u32, edit_ids, s.ids(before))) {
+                    // Over the equality before: the edit starts where it did.
+                    ops[at - 1] = edit;
+                    if (before.len != 0) {
+                        ops[at - 1].old = before.old;
+                        ops[at - 1].new = before.new;
+                        after.len += before.len;
+                        after.old -= before.len;
+                        after.new -= before.len;
+                    }
+                    ops[at] = after;
+                    next += 1;
+                    changed = true;
+                } else if (std.mem.startsWith(u32, edit_ids, s.ids(after))) {
+                    // Over the equality after, which joins the one before.
+                    ops[at - 1].len += after.len;
+                    ops[at].old += after.len;
+                    ops[at].new += after.len;
+                    next += 1;
+                    changed = true;
                 }
-                _ = ops.orderedRemove(pointer - 1);
-                changed = true;
-            } else if (std.mem.startsWith(u32, edit_ids, s.ids(after))) {
-                // Over the equality after, which joins the one before.
-                ops.items[pointer - 1].len += after.len;
-                ops.items[pointer].old += after.len;
-                ops.items[pointer].new += after.len;
-                _ = ops.orderedRemove(pointer + 1);
-                changed = true;
             }
+            if (next == ops.len) break;
+            at += 1;
+            ops[at] = ops[next];
+            next += 1;
         }
+        s.ops.shrinkRetainingCapacity(at + 1);
         return changed;
     }
 
-    /// Turn the equality at `index` into a deletion and an insertion of its
-    /// tokens.
-    fn split(s: *Script, index: usize) Allocator.Error!void {
-        const eq = s.ops.items[index];
-        s.ops.items[index] = .{ .kind = .insert, .len = eq.len, .old = eq.old + eq.len, .new = eq.new };
-        try s.insertOp(index, .{ .kind = .delete, .len = eq.len, .old = eq.old, .new = eq.new });
+    /// Turn the `count` equalities marked dropped into a deletion and an
+    /// insertion of their tokens each, from the last run back, so that each
+    /// is moved once.
+    fn split(s: *Script, count: usize) Allocator.Error!void {
+        var from = s.ops.items.len;
+        try s.ops.resize(s.in.gpa, from + count);
+        const ops = s.ops.items;
+        var to = ops.len;
+        while (from != to) {
+            from -= 1;
+            const op = ops[from];
+            if (op.kind != .dropped) {
+                to -= 1;
+                ops[to] = op;
+                continue;
+            }
+            to -= 2;
+            ops[to] = .{ .kind = .delete, .len = op.len, .old = op.old, .new = op.new };
+            ops[to + 1] = .{ .kind = .insert, .len = op.len, .old = op.old + op.len, .new = op.new };
+        }
     }
 
     // ---- the semantic cleanup --------------------------------------------
 
-    fn semantic(s: *Script) Allocator.Error!void {
-        const ops = s.ops;
+    /// False when the caller asked to stop.
+    fn semantic(s: *Script) Error!bool {
+        const ops = s.ops.items;
         const stack = &s.in.buffers.stack;
         stack.clearRetainingCapacity();
-        var changed = false;
-        var last_equality: ?u32 = null;
-        var pointer: i64 = 0;
-        // Tokens changed before the last equality, and after it.
-        var inserted_before: u32 = 0;
-        var deleted_before: u32 = 0;
-        var inserted_after: u32 = 0;
-        var deleted_after: u32 = 0;
-        while (pointer < ops.items.len) : (pointer += 1) {
-            const op = ops.items[@intCast(pointer)];
+        var dropped: usize = 0;
+        // Tokens changed since the last equality in play.
+        var inserted: u32 = 0;
+        var deleted: u32 = 0;
+        for (ops, 0..) |op, at| {
             if (op.kind == .equal) {
-                try stack.append(s.in.gpa, @intCast(pointer));
-                inserted_before = inserted_after;
-                inserted_after = 0;
-                deleted_before = deleted_after;
-                deleted_after = 0;
-                last_equality = op.len;
+                try stack.append(s.in.gpa, .{ .at = @intCast(at), .inserted = inserted, .deleted = deleted });
+                inserted = 0;
+                deleted = 0;
                 continue;
             }
-            if (op.kind == .insert) inserted_after += op.len else deleted_after += op.len;
-            // An equality no longer than the edits on both sides goes.
-            const len = last_equality orelse continue;
-            if (len == 0 or len > @max(inserted_before, deleted_before) or len > @max(inserted_after, deleted_after)) continue;
-            try s.split(stack.pop().?);
-            // The equality before needs another look.
-            _ = stack.pop();
-            pointer = if (stack.items.len != 0) stack.items[stack.items.len - 1] else -1;
-            inserted_before = 0;
-            deleted_before = 0;
-            inserted_after = 0;
-            deleted_after = 0;
-            last_equality = null;
-            changed = true;
-        }
-        if (changed) try s.merge();
-        s.lossless();
-        try s.overlaps();
-    }
-
-    /// The last step of `the semantic cleanup`: where a deletion ends with
-    /// what the insertion after it starts with, or the other way round, and
-    /// that overlap is at least half of either, it becomes an equality.
-    fn overlaps(s: *Script) Allocator.Error!void {
-        const ops = s.ops;
-        var pointer: usize = 1;
-        while (pointer < ops.items.len) : (pointer += 1) {
-            const del = ops.items[pointer - 1];
-            const ins = ops.items[pointer];
-            if (del.kind != .delete or ins.kind != .insert) continue;
-            const del_ids = s.ids(del);
-            const ins_ids = s.ids(ins);
-            const forward = commonOverlap(del_ids, ins_ids);
-            const backward = commonOverlap(ins_ids, del_ids);
-            if (forward >= backward) {
-                if (2 * forward >= del.len or 2 * forward >= ins.len) {
-                    ops.items[pointer - 1].len = del.len - forward;
-                    ops.items[pointer] = .{ .kind = .insert, .len = ins.len - forward, .old = del.old + del.len, .new = ins.new + forward };
-                    try s.insertOp(pointer, .{ .kind = .equal, .len = forward, .old = del.old + del.len - forward, .new = ins.new });
-                    pointer += 1;
-                }
-            } else if (2 * backward >= del.len or 2 * backward >= ins.len) {
-                ops.items[pointer - 1] = .{ .kind = .insert, .len = ins.len - backward, .old = del.old, .new = ins.new };
-                ops.items[pointer] = .{ .kind = .delete, .len = del.len - backward, .old = del.old + backward, .new = ins.new + ins.len };
-                try s.insertOp(pointer, .{ .kind = .equal, .len = backward, .old = del.old, .new = ins.new + ins.len - backward });
-                pointer += 1;
+            if (op.kind == .insert) inserted += op.len else deleted += op.len;
+            // An equality no longer than the edits on both sides goes, and
+            // then the one before has all of that after it and needs
+            // another look.
+            while (stack.last()) |equality| {
+                const len = ops[equality.at].len;
+                if (len == 0 or len > @max(equality.inserted, equality.deleted) or len > @max(inserted, deleted)) break;
+                ops[equality.at].kind = .dropped;
+                dropped += 1;
+                inserted += equality.inserted + len;
+                deleted += equality.deleted + len;
+                _ = stack.pop();
             }
-            pointer += 1;
         }
+        if (dropped != 0) {
+            try s.split(dropped);
+            if (!try s.merge()) return false;
+        }
+        if (!try s.goOn()) return false;
+        s.lossless();
+        return s.goOn();
     }
 
     /// `the semantic cleanupLossless`: each edit between two equalities
     /// slides, as far as the tokens allow, to the boundary that scores
     /// best, ties going right.
     fn lossless(s: *Script) void {
-        const ops = s.ops;
-        // Signed: removing both equalities around the first edit steps it
-        // back past the start, as the reference's index does.
-        var p: i64 = 1;
-        while (p + 1 < ops.items.len) : (p += 1) {
-            const pointer: usize = @intCast(p);
-            if (ops.items[pointer - 1].kind != .equal or ops.items[pointer + 1].kind != .equal) continue;
-            var eq1 = ops.items[pointer - 1];
-            var edit = ops.items[pointer];
-            var eq2 = ops.items[pointer + 1];
-
-            // As far left as it goes.
-            const common = commonSuffix(s.ids(eq1), s.ids(edit));
-            if (common != 0) {
-                eq1.len -= common;
-                edit.old -= common;
-                edit.new -= common;
-                eq2.old -= common;
-                eq2.new -= common;
-                eq2.len += common;
-            }
-
-            // Then right one token at a time, keeping the best boundary.
-            var best = [3]Op{ eq1, edit, eq2 };
-            var best_score = s.score(eq1, edit) + s.score(edit, eq2);
-            while (edit.len != 0 and eq2.len != 0 and s.ids(edit)[0] == s.ids(eq2)[0]) {
-                eq1.len += 1;
-                edit.old += 1;
-                edit.new += 1;
-                eq2.old += 1;
-                eq2.new += 1;
-                eq2.len -= 1;
-                const score_now = s.score(eq1, edit) + s.score(edit, eq2);
-                // The >= puts whitespace at the end of an edit rather than
-                // its start.
-                if (score_now >= best_score) {
-                    best_score = score_now;
-                    best = .{ eq1, edit, eq2 };
+        const ops = s.ops.items;
+        if (ops.len < 3) return;
+        // The runs up to `at` are written, and `next` is the one after it.
+        var at: usize = 1;
+        var next: usize = 2;
+        while (next < ops.len) {
+            if (s.bestSlide(ops[at - 1], ops[at], ops[next])) |best| {
+                // An equality the slide has used up goes. It never uses up
+                // both: what one loses the other gains.
+                if (best[0].len != 0) ops[at - 1] = best[0] else at -= 1;
+                ops[at] = best[1];
+                if (best[2].len == 0) {
+                    next += 1;
+                    continue;
                 }
+                ops[next] = best[2];
             }
+            at += 1;
+            ops[at] = ops[next];
+            next += 1;
+        }
+        s.ops.shrinkRetainingCapacity(at + 1);
+    }
 
-            if (ops.items[pointer - 1].len == best[0].len) continue;
-            var edit_at = pointer;
-            if (best[0].len != 0) {
-                ops.items[pointer - 1] = best[0];
-            } else {
-                _ = ops.orderedRemove(pointer - 1);
-                edit_at -= 1;
-                p -= 1;
-            }
-            ops.items[edit_at] = best[1];
-            if (best[2].len != 0) {
-                ops.items[edit_at + 1] = best[2];
-            } else {
-                _ = ops.orderedRemove(edit_at + 1);
-                p -= 1;
+    /// Where an edit between two equalities slides to, with the equalities
+    /// as that leaves them; null where it stays or is not between two.
+    fn bestSlide(s: *const Script, before: Op, between: Op, after: Op) ?[3]Op {
+        if (before.kind != .equal or after.kind != .equal) return null;
+        var eq1 = before;
+        var edit = between;
+        var eq2 = after;
+
+        // As far left as it goes.
+        const common = commonSuffix(s.ids(eq1), s.ids(edit));
+        if (common != 0) {
+            eq1.len -= common;
+            edit.old -= common;
+            edit.new -= common;
+            eq2.old -= common;
+            eq2.new -= common;
+            eq2.len += common;
+        }
+
+        // Then right one token at a time, keeping the best boundary.
+        var best = [3]Op{ eq1, edit, eq2 };
+        var best_score = s.score(eq1, edit) + s.score(edit, eq2);
+        while (edit.len != 0 and eq2.len != 0 and s.ids(edit)[0] == s.ids(eq2)[0]) {
+            eq1.len += 1;
+            edit.old += 1;
+            edit.new += 1;
+            eq2.old += 1;
+            eq2.new += 1;
+            eq2.len -= 1;
+            const score_now = s.score(eq1, edit) + s.score(edit, eq2);
+            // The >= puts whitespace at the end of an edit rather than
+            // its start.
+            if (score_now >= best_score) {
+                best_score = score_now;
+                best = .{ eq1, edit, eq2 };
             }
         }
+        return if (best[0].len == before.len) null else best;
     }
 
     /// `the semantic cleanupScore`: how good a boundary between `one` and
@@ -468,59 +521,50 @@ const Script = struct {
 
     // ---- the efficiency cleanup ------------------------------------------
 
-    fn efficiency(s: *Script) Allocator.Error!void {
-        const ops = s.ops;
+    /// False when the caller asked to stop.
+    fn efficiency(s: *Script) Error!bool {
+        const ops = s.ops.items;
         const stack = &s.in.buffers.stack;
         stack.clearRetainingCapacity();
         const cost = s.in.edit_cost;
-        var changed = false;
-        var last_equality: ?u32 = null;
-        var pointer: i64 = 0;
-        // Whether there is an insertion or deletion before the last
-        // equality, and after it.
-        var pre_ins = false;
-        var pre_del = false;
-        var post_ins = false;
-        var post_del = false;
-        while (pointer < ops.items.len) : (pointer += 1) {
-            const op = ops.items[@intCast(pointer)];
+        var dropped: usize = 0;
+        // Tokens changed since the last equality.
+        var inserted: u32 = 0;
+        var deleted: u32 = 0;
+        for (ops, 0..) |op, at| {
             if (op.kind == .equal) {
-                if (op.len < cost and (post_ins or post_del)) {
+                if (op.len < cost and (inserted != 0 or deleted != 0)) {
                     // A candidate.
-                    try stack.append(s.in.gpa, @intCast(pointer));
-                    pre_ins = post_ins;
-                    pre_del = post_del;
-                    last_equality = op.len;
+                    try stack.append(s.in.gpa, .{ .at = @intCast(at), .inserted = inserted, .deleted = deleted });
                 } else {
                     // Not one, and never to become one.
                     stack.clearRetainingCapacity();
-                    last_equality = null;
                 }
-                post_ins = false;
-                post_del = false;
+                inserted = 0;
+                deleted = 0;
                 continue;
             }
-            if (op.kind == .delete) post_del = true else post_ins = true;
-            const len = last_equality orelse continue;
-            const sides = @as(u32, @intFromBool(pre_ins)) + @intFromBool(pre_del) + @intFromBool(post_ins) + @intFromBool(post_del);
-            const all_four = pre_ins and pre_del and post_ins and post_del;
-            if (len == 0 or !(all_four or (2 * len < cost and sides == 3))) continue;
-            try s.split(stack.pop().?);
-            last_equality = null;
-            if (pre_ins and pre_del) {
-                // Nothing before can change: go on.
-                post_ins = true;
-                post_del = true;
-                stack.clearRetainingCapacity();
-            } else {
-                _ = stack.pop();
-                pointer = if (stack.items.len != 0) stack.items[stack.items.len - 1] else -1;
-                post_ins = false;
-                post_del = false;
+            if (op.kind == .insert) inserted += op.len else deleted += op.len;
+            // A candidate goes with both an insertion and a deletion on
+            // each side, or on one side when it is under half the cost.
+            // Then the one before has both after it and needs another look.
+            while (stack.last()) |equality| {
+                const len = ops[equality.at].len;
+                const both_before = equality.inserted != 0 and equality.deleted != 0;
+                const both_after = inserted != 0 and deleted != 0;
+                const short = @as(u64, len) * 2 < cost;
+                if (len == 0 or !((both_before and both_after) or (short and (both_before or both_after)))) break;
+                ops[equality.at].kind = .dropped;
+                dropped += 1;
+                inserted += equality.inserted + len;
+                deleted += equality.deleted + len;
+                // With both before it, nothing before can change.
+                if (both_before) stack.clearRetainingCapacity() else _ = stack.pop();
             }
-            changed = true;
         }
-        if (changed) try s.merge();
+        if (dropped == 0) return true;
+        try s.split(dropped);
+        return s.merge();
     }
 };
 
@@ -538,25 +582,31 @@ fn commonSuffix(a: []const u32, b: []const u32) u32 {
     return @intCast(i);
 }
 
-/// `diff_commonOverlap`: the longest end of `a` that `b` starts with.
-fn commonOverlap(a_whole: []const u32, b_whole: []const u32) u32 {
-    if (a_whole.len == 0 or b_whole.len == 0) return 0;
+/// `diff_commonOverlap`: the longest end of `a` that `b` starts with, found
+/// in one pass over each. `borders` is scratch.
+fn commonOverlap(gpa: Allocator, borders: *std.ArrayList(u32), a_whole: []const u32, b_whole: []const u32) Allocator.Error!u32 {
     const n = @min(a_whole.len, b_whole.len);
+    if (n == 0) return 0;
     const a = a_whole[a_whole.len - n ..];
     const b = b_whole[0..n];
-    if (std.mem.eql(u32, a, b)) return @intCast(n);
-    // Look for an end of `a` in `b`, growing it by where it was found.
-    var best: usize = 0;
-    var length: usize = 1;
-    while (length <= n) {
-        const found = std.mem.find(u32, b, a[n - length ..]) orelse return @intCast(best);
-        length += found;
-        if (found == 0 or std.mem.eql(u32, a[n - length ..], b[0..length])) {
-            best = length;
-            length += 1;
-        }
+    // For each start of `b`, the longest shorter one that it ends with.
+    try fit.resize(gpa, borders, n);
+    const longest = borders.items;
+    longest[0] = 0;
+    var matched: u32 = 0;
+    for (b[1..], longest[1..]) |id, *border| {
+        while (matched != 0 and b[matched] != id) matched = longest[matched - 1];
+        if (b[matched] == id) matched += 1;
+        border.* = matched;
     }
-    return @intCast(best);
+    // How much of `b` each start of `a` ends with; all of `b` is matched
+    // only by all of `a`, which is as long.
+    matched = 0;
+    for (a) |id| {
+        while (matched != 0 and b[matched] != id) matched = longest[matched - 1];
+        if (b[matched] == id) matched += 1;
+    }
+    return matched;
 }
 
 /// Python's `str.isalnum` for one byte; any byte of a multi-byte UTF-8
@@ -591,8 +641,12 @@ test "the overlap of one end with the other's start, as the reference finds it" 
             return out;
         }
     };
-    try expect.equal(@as(u32, 0), commonOverlap(&ids.of(""), &ids.of("abcd")));
-    try expect.equal(@as(u32, 3), commonOverlap(&ids.of("abc"), &ids.of("abcd")));
-    try expect.equal(@as(u32, 0), commonOverlap(&ids.of("123456"), &ids.of("abcd")));
-    try expect.equal(@as(u32, 3), commonOverlap(&ids.of("123456xxx"), &ids.of("xxxabcd")));
+    const gpa = std.testing.allocator;
+    var borders: std.ArrayList(u32) = .empty;
+    defer borders.deinit(gpa);
+    try expect.equal(@as(u32, 0), try commonOverlap(gpa, &borders, &ids.of(""), &ids.of("abcd")));
+    try expect.equal(@as(u32, 3), try commonOverlap(gpa, &borders, &ids.of("abc"), &ids.of("abcd")));
+    try expect.equal(@as(u32, 0), try commonOverlap(gpa, &borders, &ids.of("123456"), &ids.of("abcd")));
+    try expect.equal(@as(u32, 3), try commonOverlap(gpa, &borders, &ids.of("123456xxx"), &ids.of("xxxabcd")));
+    try expect.equal(@as(u32, 4), try commonOverlap(gpa, &borders, &ids.of("yxxabxxab"), &ids.of("xxabxxxab")));
 }

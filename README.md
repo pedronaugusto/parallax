@@ -157,7 +157,8 @@ so the answer is the same on every machine. `Options.stop` is the flag a caller
 raises instead, from any thread, when it no longer wants the answer: it is read
 once per sweep and once per region, and from then on the rest is described the
 same way, so the call returns soon with a script that is still correct. Merges
-and refinements take it too.
+and refinements take it too; a refinement's cleanup reads it before each of its
+passes and, once it is raised, leaves the token script as it is.
 
 A merge interns its three texts into one table, diffs both sides against the
 base, and walks the two scripts as git does. The style and level decide whether a

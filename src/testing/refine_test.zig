@@ -103,6 +103,29 @@ test "refinement by characters, under a comparison, and of a pure insertion" {
     try expectSpans("a\nb\nc", r.new, &.{ .{ "b\n", true }, .{ "c", true } });
 }
 
+test "a cleanup joins the edits of one long line, a word apart each, into one" {
+    const gpa = std.testing.allocator;
+    var old: std.ArrayList(u8) = .empty;
+    defer old.deinit(gpa);
+    var new: std.ArrayList(u8) = .empty;
+    defer new.deinit(gpa);
+    try old.appendSlice(gpa, "first");
+    try new.appendSlice(gpa, "first");
+    for (0..20_000) |i| {
+        try old.print(gpa, "${d}", .{i});
+        try new.print(gpa, "#{d}", .{i});
+    }
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const diff = try d.lines(old.items, new.items, .{});
+    for ([_]parallax.Cleanup{ .semantic, .efficiency }) |cleanup| {
+        const r = try d.refine(diff, diff.changes[0], .{ .algorithm = .myers, .cleanup = cleanup });
+        const last = "19999";
+        try expectSpans(old.items, r.old, &.{ .{ "first", false }, .{ old.items[5 .. old.items.len - last.len], true }, .{ last, false } });
+        try expectSpans(new.items, r.new, &.{ .{ "first", false }, .{ new.items[5 .. new.items.len - last.len], true }, .{ last, false } });
+    }
+}
+
 test "tokens that share one hash cost a few slots each" {
     const gpa = std.testing.allocator;
     const tokens = 2000;

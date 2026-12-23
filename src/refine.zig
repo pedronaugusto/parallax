@@ -51,12 +51,15 @@ pub const RefineOptions = struct {
     /// patience region; from the first time it reads true, what is left is
     /// described as one deletion and one insertion, as when `max_work` runs
     /// out, so the call returns soon with a result that is correct but
-    /// coarse. The caller that raised it knows to discard that result.
+    /// coarse. The caller that raised it knows to discard that result. A
+    /// cleanup reads it before each of its passes, and once it is raised
+    /// leaves the script as it is.
     stop: ?*const core.Stop = null,
     /// The caller's Io. When given, the call asks it once per work unit and
-    /// once per histogram or patience region whether the calling task is
-    /// canceled, and returns `error.Canceled` if so: the call is abandoned,
-    /// where `stop` still returns a result.
+    /// once per histogram or patience region, and before each pass of a
+    /// cleanup, whether the calling task is canceled, and returns
+    /// `error.Canceled` if so: the call is abandoned, where `stop` still
+    /// returns a result.
     io: ?std.Io = null,
 };
 
@@ -231,6 +234,8 @@ pub fn refine(in: Input) Error!Refined {
         .old = .{ .ids = b.ids.items[0..n_old], .text = sides[0].text, .from = froms[0], .ends = b.ends[0].items },
         .new = .{ .ids = b.ids.items[n_old..], .text = sides[1].text, .from = froms[1], .ends = b.ends[1].items },
         .edit_cost = in.options.edit_cost,
+        .stop = in.options.stop,
+        .io = in.options.io,
     }, in.options.cleanup, &b.changes);
 
     for (0..2) |s| try spans(in.gpa, &b.spans[s], sides[s].text, froms[s], b.ends[s].items, b.changes.items, s == 0);

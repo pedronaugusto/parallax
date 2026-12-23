@@ -155,7 +155,10 @@ Characters are UTF-8 scalars with each invalid byte a separate token; bytes are
 individual bytes. Token comparison uses the chosen comparison form. Cleanup
 runs in tokens before spans are emitted: semantic cleanup favors readable
 boundaries and common overlaps; efficiency cleanup removes short equalities
-according to `edit_cost`. Spans tile each side's changed lines and never cross
+according to `edit_cost`. Each pass over the script is linear: where the
+reference scans back over what it has read, `cleanup.zig` keeps the sums it would
+find beside each equality. `stop` and `io` are read before each pass; a raised
+flag leaves the token diff's script. Spans tile each side's changed lines and never cross
 a line end. Grapheme segmentation and domain tokenizers belong to callers,
 which can supply their own interned sequences.
 

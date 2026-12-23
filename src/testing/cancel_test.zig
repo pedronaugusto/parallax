@@ -138,3 +138,52 @@ test "a diff or merge given an Io and never canceled gives the same script and w
     defer runtime.deinit();
     try unchanged(io);
 }
+
+/// Counts the cancellation checks a call makes, and at the `limit`th raises
+/// `stop` where there is one, else cancels the call.
+const Limit = struct {
+    limit: usize = std.math.maxInt(usize),
+    count: usize = 0,
+    stop: ?*parallax.Stop = null,
+
+    fn checkCancel(userdata: ?*anyopaque) std.Io.Cancelable!void {
+        const layer = Limited.of(userdata);
+        layer.state.count += 1;
+        if (layer.state.count == layer.state.limit) {
+            const stop = layer.state.stop orelse return error.Canceled;
+            stop.store(.yes, .monotonic);
+        }
+        return layer.base.checkCancel();
+    }
+};
+const Limited = shakedown.Layer(Limit, .{ .checkCancel = Limit.checkCancel });
+
+test "a cleanup ends when its task is canceled, and at a raised flag leaves the script it was given" {
+    const gpa = std.testing.allocator;
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const old = "one$two$three$four$five$six";
+    const new = "one#two#three#four#five#six";
+    const diff = try d.lines(old, new, .{});
+    var plain: Limited = .init(std.testing.io, .{});
+    const spans = try gpa.dupe(parallax.Span, (try d.refine(diff, diff.changes[0], .{ .io = plain.io() })).new);
+    defer gpa.free(spans);
+    for ([_]parallax.Cleanup{ .semantic, .efficiency }) |cleanup| {
+        var options: parallax.RefineOptions = .{ .cleanup = cleanup };
+        const cleaned = try d.refine(diff, diff.changes[0], options);
+        try std.testing.expect(cleaned.new.len < spans.len);
+        // The token diff makes `plain.state.count` checks: the next are the
+        // cleanup's, and there are two at the least.
+        for (1..3) |n| {
+            var canceled: Limited = .init(std.testing.io, .{ .limit = plain.state.count + n });
+            options.io = canceled.io();
+            try expect.failure(error.Canceled, d.refine(diff, diff.changes[0], options));
+            var flag: parallax.Stop = .init(.no);
+            var stopped: Limited = .init(std.testing.io, .{ .limit = plain.state.count + n, .stop = &flag });
+            options.io = stopped.io();
+            options.stop = &flag;
+            try expect.equalSlices(parallax.Span, spans, (try d.refine(diff, diff.changes[0], options)).new);
+            options.stop = null;
+        }
+    }
+}
