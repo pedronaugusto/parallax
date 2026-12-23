@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Narrowing and joining a merge's conflicts takes time linear in their number.
 - `Options.max_work` caps histogram and patience too: each region they take up is a work unit, beside each Myers sweep.
 - At `Level.minimal` the same change on both sides is a conflict where the two sides are the same whole text or sequence, as it is elsewhere.
+- `HunkOptions.function_context` looks for the end of a function once, however many changes the function holds.
 
 ## [0.4.1] - 2026-12-20
 

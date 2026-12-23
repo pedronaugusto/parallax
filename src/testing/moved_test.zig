@@ -106,6 +106,45 @@ test "hunks clamp their context at both ends of the file" {
     try std.testing.expect(it.next(.{}) == null);
 }
 
+test "whole functions ask about a line a few times, however many changes one holds" {
+    const gpa = std.testing.allocator;
+    const Counted = struct {
+        calls: *usize,
+        pub fn heading(c: @This(), line: []const u8) ?[]const u8 {
+            c.calls.* += 1;
+            return parallax.cFunction(line);
+        }
+    };
+    const changes = 1000;
+    // No function starts in the file, then one does on its last line.
+    for ([_][]const u8{ "", "\nlast()\n" }) |end| {
+        var old: std.Io.Writer.Allocating = .init(gpa);
+        defer old.deinit();
+        var new: std.Io.Writer.Allocating = .init(gpa);
+        defer new.deinit();
+        for (0..changes) |i| {
+            for (0..9) |k| {
+                try old.writer.print(" {d} {d}\n", .{ i, k });
+                try new.writer.print(" {d} {d}\n", .{ i, k });
+            }
+            try old.writer.print(" old {d}\n", .{i});
+            try new.writer.print(" new {d}\n", .{i});
+        }
+        try old.writer.writeAll(end);
+        try new.writer.writeAll(end);
+        var d = try parallax.diffLines(gpa, old.written(), new.written(), .{});
+        defer d.deinit();
+        try expect.equal(@as(usize, changes), d.diff.changes.len);
+        var calls: usize = 0;
+        const context: Counted = .{ .calls = &calls };
+        var it = d.diff.hunks(.{ .function_context = true });
+        const h = it.next(context).?;
+        try expect.equal(parallax.Hunk{ .old_start = 0, .old_len = d.diff.old.len(), .new_start = 0, .new_len = d.diff.new.len(), .changes = d.diff.changes }, h);
+        try std.testing.expect(it.next(context) == null);
+        try std.testing.expect(calls < 4 * d.diff.old.len());
+    }
+}
+
 test "whitespace flags change what counts as equal, and ranges still index the real lines" {
     const gpa = std.testing.allocator;
     var plain = try parallax.diffLines(gpa, "a\nb  \nc\n", "a\nb\nc\n", .{});

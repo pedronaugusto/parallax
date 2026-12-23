@@ -235,10 +235,11 @@ pub const HunkIterator = struct {
         const n_old: i64 = it.old.len();
         const n_new: i64 = it.new.len();
         var last = last_change;
-        // The first heading from some change's end on, -1 for none: it is
-        // the first from every later line up to it, so one walk down the
-        // file serves every change that joins.
-        var heading: ?i64 = null;
+        // The first heading at or after the end of the change last looked
+        // from, `n_old` for none, and where the function before it ends. One
+        // heading serves every change up to it.
+        var heading: i64 = -1;
+        var function_end: i64 = -1;
         while (true) {
             const l = changes[last];
             var lctx = ctx;
@@ -247,14 +248,19 @@ pub const HunkIterator = struct {
             var e1 = endOld(l) + lctx;
             var e2 = endNew(l) + lctx;
             if (!it.options.function_context) return .{ .old = e1, .new = e2, .change = last };
-            const ahead = if (heading) |h| h < 0 or h >= endOld(l) else false;
-            if (!ahead) heading = it.functionLine(context, endOld(l), n_old);
-            var fe1 = heading.?;
-            while (fe1 > 0 and emptyLine(it.old, fe1 - 1)) fe1 -= 1;
-            if (fe1 < 0) fe1 = n_old;
-            if (fe1 > e1) {
-                e2 = @min(e2 + (fe1 - e1), n_new);
-                e1 = fe1;
+            if (heading < endOld(l)) {
+                heading = it.functionLine(context, endOld(l), n_old);
+                if (heading < 0) {
+                    heading = n_old;
+                    function_end = n_old;
+                } else {
+                    function_end = heading;
+                    while (function_end > 0 and emptyLine(it.old, function_end - 1)) function_end -= 1;
+                }
+            }
+            if (function_end > e1) {
+                e2 = @min(e2 + (function_end - e1), n_new);
+                e1 = function_end;
             }
             if (last + 1 < changes.len) {
                 const next_start = @min(@as(i64, changes[last + 1].old_start), n_old - 1);
