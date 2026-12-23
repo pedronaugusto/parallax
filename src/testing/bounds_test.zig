@@ -400,6 +400,30 @@ test "every allocation failure is survived without a leak" {
     try std.testing.checkAllAllocationFailures(gpa, mergeIds, .{ ids[0], ids[1], ids[2], classes });
 }
 
+test "a Differ that ran out of memory gives the same script once it has some" {
+    const gpa = std.testing.allocator;
+    const pair = try gen.w2(gpa, 120, 0.2);
+    defer pair.deinit(gpa);
+    for ([_]parallax.Algorithm{ .myers, .patience, .histogram }) |algorithm| {
+        var fresh = try parallax.diffLines(gpa, pair.old, pair.new, .{ .algorithm = algorithm });
+        defer fresh.deinit();
+        var fail_index: usize = 0;
+        while (true) : (fail_index += 1) {
+            var fixed: shakedown.alloc.NoResize = .init(gpa);
+            var failing: std.testing.FailingAllocator = .init(fixed.allocator(), .{ .fail_index = fail_index });
+            var d: parallax.Differ = .init(failing.allocator());
+            defer d.deinit();
+            if (d.lines(pair.old, pair.new, .{ .algorithm = algorithm })) |_| {
+                break;
+            } else |err| if (err != error.OutOfMemory) return err;
+            failing.fail_index = std.math.maxInt(usize);
+            const again = try d.lines(pair.old, pair.new, .{ .algorithm = algorithm });
+            try expect.equalSlices(parallax.Change, fresh.diff.changes, again.changes);
+        }
+        try std.testing.expect(fail_index > 3);
+    }
+}
+
 test "a stop flag raised before a diff leaves no work and a script that applies" {
     const gpa = std.testing.allocator;
     var d: parallax.Differ = .init(gpa);

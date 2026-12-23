@@ -39,10 +39,11 @@ pub fn diff(c: *myers.Context, h: *Buffers, a: []const u32, b: []const u32, fa: 
     const gpa = c.gpa;
     const old = h.stamp.items.len;
     if (old < c.classes) {
-        try fit.resize(gpa, &h.stamp, c.classes);
-        @memset(h.stamp.items[old..], 0);
+        // The stamps last: their length says how many ids all three hold.
         try fit.resize(gpa, &h.rec_ptr, c.classes);
         try fit.resize(gpa, &h.rec_cnt, c.classes);
+        try fit.resize(gpa, &h.stamp, c.classes);
+        @memset(h.stamp.items[old..], 0);
     }
     var s: State = .{ .c = c, .h = h, .a = a, .b = b, .fa = fa, .fb = fb };
     h.stack.clearRetainingCapacity();

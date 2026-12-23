@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   many changes the function holds.
 - `merge.mergeAlloc` allocates the merged text once, at its length.
 - Development on shakedown 0.8.2.
+### Fixed
+
+- A `Differ` whose histogram diff failed with `error.OutOfMemory` can be used again: the next call gives the script a fresh one gives.
 
 ## [0.4.1] - 2026-12-20
 
