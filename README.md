@@ -252,8 +252,8 @@ failing that, again with up to `fuzz` context lines ignored at each end. A hunk
 with less context at its start than at its end only applies at the start of the
 file, and the other way round at the end. Context lines are taken from the base,
 never from the patch, so ignored context is kept. `reverse` applies the patch
-backwards. Each hunk reports where it applied, its offset and the fuzz it took,
-or that it was rejected; `rejects = .skip` goes on past a rejected hunk, as GNU
+backwards. Each hunk reports where in the base it applied, its offset and the fuzz it
+took, or that it was rejected; lines a hunk adds past the base's end go to its end; `rejects = .skip` goes on past a rejected hunk, as GNU
 patch does, and `.fail` stops at it. With `reversed_hint`, a first hunk that
 does not apply is looked for the other way round too, and the hint says whether
 it was found there: GNU patch's "Reversed (or previously applied) patch

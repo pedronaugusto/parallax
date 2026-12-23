@@ -29,8 +29,9 @@ const State = struct {
     /// Each base line's hash, from the first hunk that has to be looked for
     /// on. A hunk that is where it says is compared with the lines there.
     hashes: ?[]const u64 = null,
-    /// Base lines, 1-based, already written or deleted.
-    frozen: u32 = 0,
+    /// Base lines, 1-based, already written or deleted. Past the base's
+    /// last line after an insertion stated past it.
+    frozen: i64 = 0,
     /// How far the hunks so far were from where they said they were.
     offset: i64 = 0,
     /// Whether the output so far ends with a newline.
@@ -87,7 +88,7 @@ const State = struct {
         var prefix_fuzz = fuzz + prefix_context - context;
         const suffix_fuzz = fuzz + suffix_context - context;
         const max_where = s.inputLines() - (pat_lines - suffix_fuzz) + 1;
-        const min_where: i64 = @as(i64, s.frozen) + 1;
+        const min_where = s.frozen + 1;
         const max_pos_offset = max_where - first_guess;
         var max_neg_offset = first_guess - min_where;
         var max_offset = @max(max_pos_offset, max_neg_offset);
@@ -151,9 +152,9 @@ const State = struct {
     /// base's end there is nothing to write.
     fn copyTill(s: *State, last: i64) Io.Writer.Error!void {
         if (last <= s.frozen) return;
-        const end: u32 = @intCast(@min(last, s.inputLines()));
-        if (s.frozen < end) try s.write(s.base.span(s.frozen, end - s.frozen));
-        s.frozen = @intCast(last);
+        const end = @min(last, s.inputLines());
+        if (s.frozen < end) try s.write(s.base.span(@intCast(s.frozen), @intCast(end - s.frozen)));
+        s.frozen = last;
     }
 };
 
@@ -193,11 +194,15 @@ fn prepare(s: *State, pattern: *std.ArrayList(Pattern), h: Hunk, reverse: bool) 
     };
 }
 
-/// Apply one hunk, or say it does not apply. With `hint`, a hunk that does
+/// Where a hunk goes, 1-based and past the base's end where it says so, and
+/// what is reported of it.
+const Found = struct { where: i64, result: types.HunkResult };
+
+/// Look for one hunk, or say it does not apply. With `hint`, a hunk that does
 /// not apply at some fuzz is looked for at that fuzz the other way round
 /// too, as GNU patch does for a file's first hunk, and finding it there
 /// sets `hint`. The probe moves nothing: the hunk goes on as given.
-fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) Allocator.Error!?types.HunkResult {
+fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) Allocator.Error!?Found {
     const reverse = s.options.reverse;
     const shape = try prepare(s, &s.pattern, h, reverse);
     // The other way round, read only when there is a hint to give.
@@ -219,7 +224,11 @@ fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) Allocator.Error!?ty
     if (where == 1 and nonexistent and s.base.text.len != 0) return null;
     // Hunks apply in order; one before the previous one's end garbles.
     if (where - 1 < s.frozen) return null;
-    return .{ .applied = .{ .at = @intCast(where - 1), .offset = @intCast(s.offset), .fuzz = @intCast(fuzz) } };
+    return .{ .where = where, .result = .{ .applied = .{
+        .at = @intCast(@min(where - 1, s.inputLines())),
+        .offset = s.offset,
+        .fuzz = @intCast(fuzz),
+    } } };
 }
 
 /// Write the hunk found at 1-based base line `where`.
@@ -265,13 +274,13 @@ pub fn apply(
     const old_name = if (options.reverse) file.new_name else file.old_name;
     const nonexistent = if (old_name) |n| std.mem.eql(u8, n, "/dev/null") else false;
     for (file.hunks, 0..) |h, i| {
-        const result = try hunk(&s, h, nonexistent, if (i == 0) options.reversed_hint else null) orelse {
+        const found = try hunk(&s, h, nonexistent, if (i == 0) options.reversed_hint else null) orelse {
             if (results) |r| r[i] = .rejected;
             if (options.rejects == .fail) return error.HunkFailed;
             continue;
         };
-        if (results) |r| r[i] = result;
-        try emit(&s, h, @as(i64, result.applied.at) + 1);
+        if (results) |r| r[i] = found.result;
+        try emit(&s, h, found.where);
     }
     try s.copyTill(s.base.len());
 }

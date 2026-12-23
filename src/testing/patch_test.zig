@@ -44,7 +44,7 @@ fn expectFates(fates: []const u8, results: []const parallax.patch.HunkResult) !b
             continue;
         }
         const fuzz = try std.fmt.parseInt(u8, words.next().?, 10);
-        const offset = try std.fmt.parseInt(i32, words.next().?, 10);
+        const offset = try std.fmt.parseInt(i64, words.next().?, 10);
         try expect.equal(fuzz, results[n].applied.fuzz);
         try expect.equal(offset, results[n].applied.offset);
     }
@@ -168,7 +168,7 @@ test "a base shifted by inserted lines applies with that offset" {
     defer out.deinit();
     try parallax.patch.apply(gpa, &out.writer, "x\ny\nz\n" ++ old, p.files[0], .{}, &results);
     try std.testing.expectEqualStrings("x\ny\nz\n" ++ new, out.written());
-    try expect.equal(@as(i32, 3), results[0].applied.offset);
+    try expect.equal(@as(i64, 3), results[0].applied.offset);
     // Too far for a cap of two.
     out.clearRetainingCapacity();
     try expect.failure(error.HunkFailed, parallax.patch.apply(gpa, &out.writer, "x\ny\nz\n" ++ old, p.files[0], .{ .max_offset = 2 }, &results));
@@ -182,7 +182,7 @@ fn applyMoved(gpa: std.mem.Allocator, file: parallax.patch.File) !void {
     const base = "x\na \nb \nc\nd\ne \nf\n";
     try parallax.patch.apply(gpa, &out, base, file, .{ .compare = .{ .whitespace = .{ .at_eol = true } } }, &results);
     try std.testing.expectEqualStrings("x\na \nB\nc\nd\nE\nf\n", out.buffered());
-    for (results) |r| try expect.equal(@as(i32, 1), r.applied.offset);
+    for (results) |r| try expect.equal(@as(i64, 1), r.applied.offset);
 }
 
 test "a hunk after one that had to be looked for applies where it moved to, under a comparison too" {
@@ -191,6 +191,48 @@ test "a hunk after one that had to be looked for applies where it moved to, unde
     defer p.deinit();
     var fixed: shakedown.alloc.NoResize = .init(gpa);
     try std.testing.checkAllAllocationFailures(fixed.allocator(), applyMoved, .{p.files[0]});
+}
+
+/// `base` with the hunks of `text` applied, `text` a patch's lines after
+/// its file names; `results` takes each hunk's fate.
+fn applyText(gpa: std.mem.Allocator, base: []const u8, comptime text: []const u8, options: parallax.patch.ApplyOptions, results: []parallax.patch.HunkResult) ![]u8 {
+    var p = try parallax.patch.parse(gpa, "--- a\n+++ b\n" ++ text, .{});
+    defer p.deinit();
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try parallax.patch.apply(gpa, &out.writer, base, p.files[0], options, results);
+    return out.toOwnedSlice();
+}
+
+test "a hunk stated at any line a header can name reports where it went in the base" {
+    const gpa = std.testing.allocator;
+    var results: [2]parallax.patch.HunkResult = undefined;
+    const Case = struct { base: []const u8, want: []const u8, at: u32, offset: i64 };
+    // Found far before its stated line.
+    {
+        const out = try applyText(gpa, "a\n", "@@ -4294967295 +1 @@\n-a\n+b\n", .{}, results[0..1]);
+        defer gpa.free(out);
+        try std.testing.expectEqualStrings("b\n", out);
+        try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = 0, .offset = -4294967294, .fuzz = 0 } }, results[0]);
+    }
+    // Lines added past the end are added at the end.
+    inline for (.{ "@@ -100,0 +101 @@\n+x\n", "@@ -4294967295,0 +1 @@\n+x\n" }) |text| {
+        for ([_]Case{
+            .{ .base = "a\nb\nc\n", .want = "a\nb\nc\nx\n", .at = 3, .offset = 0 },
+            .{ .base = "", .want = "x\n", .at = 0, .offset = 0 },
+        }) |c| {
+            const out = try applyText(gpa, c.base, text, .{}, results[0..1]);
+            defer gpa.free(out);
+            try std.testing.expectEqualStrings(c.want, out);
+            try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = c.at, .offset = c.offset, .fuzz = 0 } }, results[0]);
+        }
+    }
+    // The offset of the hunk before counts, past the end too.
+    const out = try applyText(gpa, "x\ny\na\n", "@@ -1 +1 @@\n-a\n+b\n@@ -4294967295,0 +1 @@\n+z\n", .{}, &results);
+    defer gpa.free(out);
+    try std.testing.expectEqualStrings("x\ny\nb\nz\n", out);
+    try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = 2, .offset = 2, .fuzz = 0 } }, results[0]);
+    try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = 3, .offset = 2, .fuzz = 0 } }, results[1]);
 }
 
 test "a reversed or already applied patch is noticed where GNU patch notices it" {
