@@ -27,6 +27,8 @@ pub fn Interner(comptime T: type, comptime Context: type) type {
         items: std.ArrayList(T) = .empty,
         /// Private: open addressing over the hashes, a power of two of them.
         slots: std.ArrayList(Slot) = .empty,
+        /// Private: the slots lookups have passed over since `clear`.
+        steps: u64 = 0,
 
         const Self = @This();
         /// An item's hash and class, or an empty slot (no class).
@@ -46,6 +48,7 @@ pub fn Interner(comptime T: type, comptime Context: type) type {
         /// again, so a clear after one large use costs little.
         pub fn clear(s: *Self) void {
             s.items.clearRetainingCapacity();
+            s.steps = 0;
             s.slots.shrinkRetainingCapacity(@min(s.slots.items.len, 64));
             @memset(s.slots.items, .{});
         }
@@ -67,7 +70,9 @@ pub fn Interner(comptime T: type, comptime Context: type) type {
             if ((s.items.items.len + 1) * 2 > s.slots.items.len) try s.grow();
             const h = s.context.hash(item);
             const mask = s.slots.items.len - 1;
-            var at: usize = @intCast(h & mask);
+            const home: usize = @intCast(h & mask);
+            var at = home;
+            defer s.steps += (at -% home) & mask;
             while (true) : (at = (at + 1) & mask) {
                 const slot = &s.slots.items[at];
                 const known = slot.class orelse {
@@ -85,6 +90,21 @@ pub fn Interner(comptime T: type, comptime Context: type) type {
         pub fn internSlice(s: *Self, items: []const T, out: []ClassId) InternError!void {
             aegis.assert.invariant(items.len == out.len, "items.len == out.len");
             for (items, out) |item, *id| id.* = try s.intern(item);
+        }
+
+        /// Give every item its slot by the hash the context gives it now,
+        /// after a change to the context that moves hashes and leaves
+        /// equality as it was. The ids stay.
+        pub fn rehash(s: *Self) void {
+            if (s.items.items.len == 0) return;
+            @memset(s.slots.items, .{});
+            const mask = s.slots.items.len - 1;
+            for (s.items.items, 0..) |item, i| {
+                const h = s.context.hash(item);
+                var at: usize = @intCast(h & mask);
+                while (s.slots.items[at].class != null) at = (at + 1) & mask;
+                s.slots.items[at] = .{ .hash = h, .class = .fromRaw(@intCast(i)) }; // safe: intern refuses the u32 class ceiling before appending
+            }
         }
 
         // docs/design.md#numeric-boundaries; the live slot extent and half-full invariant bound the double-size table plus scratch before allocation.
@@ -126,4 +146,24 @@ test "the table grows and keeps every id" {
     defer interner.deinit();
     for (0..5000) |i| try expect.equal(ClassId.fromRaw(@intCast(i % 1700)), try interner.intern(i % 1700));
     try expect.equal(ClassCount.fromRaw(1700), interner.classes());
+}
+
+test "a rehash keeps every id under the context's new hash" {
+    const Seeded = struct {
+        seed: u64,
+        pub fn hash(c: @This(), n: u64) u64 {
+            return std.hash.Wyhash.hash(c.seed, std.mem.asBytes(&n));
+        }
+        pub fn eql(_: @This(), a: u64, b: u64) bool {
+            return a == b;
+        }
+    };
+    var interner: Interner(u64, Seeded) = .init(std.testing.allocator, .{ .seed = 1 });
+    defer interner.deinit();
+    interner.rehash();
+    for (0..500) |i| _ = try interner.intern(i);
+    interner.context.seed = 2;
+    interner.rehash();
+    for (0..500) |i| try expect.equal(ClassId.fromRaw(@intCast(i)), try interner.intern(i));
+    try expect.equal(ClassCount.fromRaw(500), interner.classes());
 }

@@ -8,6 +8,7 @@ const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const fit = @import("fit.zig");
 const compare_mod = @import("compare.zig");
+const keyed = @import("keyed.zig");
 const Compare = compare_mod.Compare;
 const Lines = @import("lines.zig").Lines;
 const change_mod = @import("change.zig");
@@ -70,8 +71,11 @@ pub const Refined = struct { old: []const Span, new: []const Span };
 /// A token as its comparison form decides.
 pub const TokenContext = struct {
     compare: Compare,
+    /// What the tokens are hashed under once `compare.hash` has crowded the
+    /// interner; null while it has not.
+    key: ?keyed.Key = null,
     pub fn hash(c: TokenContext, token: []const u8) u64 {
-        return compare_mod.hash(token, c.compare);
+        return if (c.key) |*key| keyed.hash(token, c.compare, key) else compare_mod.hash(token, c.compare);
     }
     pub fn eql(c: TokenContext, a: []const u8, b: []const u8) bool {
         return compare_mod.sameForm(a, b, c.compare);
@@ -182,18 +186,26 @@ pub fn refine(in: Input) Error!Refined {
     interner.context = .{ .compare = in.options.compare };
     interner.clear();
     var froms: [2]u32 = undefined;
+    var runs: [2][]const u8 = undefined;
     for (0..2) |s| {
         b.ends[s].clearRetainingCapacity();
         froms[s] = sides[s].start(starts[s]);
         const to = sides[s].ends[starts[s] + lens[s] - 1];
+        runs[s] = sides[s].text[froms[s]..to];
         try tokenize(in.gpa, &b.ends[s], sides[s].text, froms[s], to, in.options.tokens);
     }
     const n_old = b.ends[0].items.len;
     try b.ids.resize(in.gpa, n_old + b.ends[1].items.len);
+    var looked: u64 = 0;
     for (0..2) |s| {
         var at = froms[s];
         const ids = if (s == 0) b.ids.items[0..n_old] else b.ids.items[n_old..];
         for (b.ends[s].items, ids) |end, *id| {
+            if (interner.context.key == null and keyed.crowded(interner.steps, looked)) {
+                interner.context.key = keyed.keyOf(&runs);
+                interner.rehash();
+            }
+            looked += 1;
             // docs/design.md#numeric-boundaries; interned classes enter the raw token kernel after bounded tokenization.
             id.* = (interner.intern(sides[s].text[at..end]) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,

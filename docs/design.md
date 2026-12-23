@@ -18,7 +18,7 @@ The public facade exports supported types without becoming their state owner.
 
 | Layer | Files and responsibility |
 |---|---|
-| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `lines.zig` owns borrowed line views and splitting; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping. |
+| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `keyed.zig` owns the keyed hash a crowded table turns to; `lines.zig` owns borrowed line views and splitting; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping. |
 | Changes | `change.zig` builds ordered replacement runs from the two flag sets. |
 | Line table | `table.zig` assigns dense ids to equal line forms across all inputs. |
 | Myers | `myers.zig` owns pruning, the middle-snake search, work accounting and its explicit box stack. |
@@ -80,6 +80,15 @@ Whitespace means space, tab, newline and carriage return; vertical tab and form
 feed stay ordinary. With no whitespace flag, an unterminated final line differs
 from the same text with a newline. Hash equality alone never establishes line
 equality: the comparison form is checked on collisions.
+
+`compare.hash` is Wyhash with a fixed seed, quick and open to lines written to
+share its value. The line table and the refinement's token interner count the
+slots their lookups pass over. Past a fixed multiple of the lookups,
+`keyed.crowded`, the forms seen so far are hashed again, and those to come, with
+SipHash under a BLAKE2 digest of the call's texts. No text can be written to
+collide under a key that is its own digest, no entropy is asked of the caller,
+and ids are given in first-seen order under either hash, so results never depend
+on which was used. `Interner` with a caller's context has the caller's hash.
 
 The splitter has vector and scalar paths. The open-addressed line table packs a
 hash tag and id into a `u64` slot, with a separate first-line index for collision

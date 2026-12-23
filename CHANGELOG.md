@@ -23,9 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   many changes the function holds.
 - `merge.mergeAlloc` allocates the merged text once, at its length.
 - Development on shakedown 0.8.2.
+### Added
+
+- `Interner.rehash` gives every item its slot again after the context's hash has changed; the ids stay.
+
 ### Fixed
 
 - A `Differ` whose histogram diff failed with `error.OutOfMemory` can be used again: the next call gives the script a fresh one gives.
+- Splitting lines or tokens into classes takes time linear in the input whatever the lines are: a table whose lines share hash values hashes them again under a key taken from the texts. Results do not change.
 
 ## [0.4.1] - 2026-12-20
 

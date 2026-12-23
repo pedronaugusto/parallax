@@ -153,6 +153,7 @@ test {
     _ = compare;
     _ = lines_mod;
     _ = @import("table.zig");
+    _ = @import("keyed.zig");
     _ = @import("slide.zig");
     _ = @import("interner.zig");
     _ = @import("refine.zig");

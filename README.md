@@ -136,7 +136,9 @@ std.debug.assert(results[0].applied.offset == 1);
 Every line becomes a dense `u32` id. The texts are split at `\n` without copying
 them; each line is hashed once while it is scanned, the comparison form under the
 whitespace flags streamed into the hash with no copy, and bytes are compared only
-when two hashes meet. The algorithms then work on ids alone: arrays indexed by
+when two hashes meet. Lines that crowd the table, many sharing one hash, are
+hashed again under a key taken from the texts themselves, so interning is linear
+in any input. The algorithms then work on ids alone: arrays indexed by
 id, with a generation stamp, replace every hash map, and the counts the prune
 step needs cost the size of the region, not of the file.
 
@@ -334,7 +336,7 @@ preflight and shakedown are dev dependencies through [bay](https://github.com/pe
 ## Platforms
 
 Every target Zig supports, wasm32-freestanding included. parallax uses only
-`std.mem`, `std.hash`, `std.Io.Writer` and an `Allocator`. Nothing is serialised,
+`std.mem`, `std.hash`, `std.crypto`'s hashes, `std.Io.Writer` and an `Allocator`. Nothing is serialised,
 so byte order never matters; the byte scans that use vectors have a scalar twin,
 and a test holds the two to the same answer.
 

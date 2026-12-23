@@ -9,6 +9,7 @@ pub const layers: []const gantry.rules.Layer = &.{
         "src/flags.zig",
         "src/interner.zig",
         "src/stop.zig",
+        "src/keyed.zig",
     } },
     .{ .name = "changes", .patterns = &.{
         "src/change.zig",
@@ -103,6 +104,7 @@ pub const required = [_][]const u8{
     "src/lines.zig",
     "src/flags.zig",
     "src/interner.zig",
+    "src/keyed.zig",
     "src/change.zig",
     "src/table.zig",
     "src/myers.zig",

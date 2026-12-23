@@ -103,6 +103,30 @@ test "refinement by characters, under a comparison, and of a pure insertion" {
     try expectSpans("a\nb\nc", r.new, &.{ .{ "b\n", true }, .{ "c", true } });
 }
 
+test "tokens that share one hash cost a few slots each" {
+    const gpa = std.testing.allocator;
+    const tokens = 2000;
+    // The eight bytes in the middle cancel a constant of Wyhash's, and the
+    // eight after them then have no part in the value.
+    const middle = "\xe3\xc6\x88\x9c\xf0\x6a\xbc\x8e";
+    var old: std.ArrayList(u8) = .empty;
+    defer old.deinit(gpa);
+    for (0..tokens) |i| try old.print(gpa, "a_token_that_is_{s}{d:0>8}the_same_in_each_. ", .{ middle, i });
+    const token = old.items[0..std.mem.findScalar(u8, old.items, '.').?];
+    const next = old.items[token.len + 2 ..][0..token.len];
+    try std.testing.expect(!std.mem.eql(u8, token, next));
+    try expect.equal(parallax.compare.hash(token, .{}), parallax.compare.hash(next, .{}));
+    const new = try std.mem.concat(gpa, u8, &.{ old.items, "more" });
+    defer gpa.free(new);
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const diff = try d.lines(old.items, new, .{});
+    const r = try d.refine(diff, diff.changes[0], .{});
+    try expectSpans(old.items, r.old, &.{.{ old.items, false }});
+    try expectSpans(new, r.new, &.{ .{ old.items, false }, .{ "more", true } });
+    try std.testing.expect(d.refine_buffers.interner.?.steps < 32 * tokens);
+}
+
 test "refined spans tile each line and change only where the tokens differ" {
     try shakedown.check(std.testing.allocator, {}, support.refineOne, .{ .seed = 0x72656669, .cases = 2000 });
 }

@@ -6,6 +6,7 @@ const std = @import("std");
 const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const compare_mod = @import("compare.zig");
+const keyed = @import("keyed.zig");
 const fit = @import("fit.zig");
 /// Comparison contract accepted by the line table.
 pub const Compare = compare_mod.Compare;
@@ -38,6 +39,13 @@ pub const Table = struct {
     /// Private: how many lines were interned since `reset`, which the
     /// tests read.
     interned: u64 = 0,
+    /// Private: the slots lookups have passed over since `reset`, which the
+    /// tests read too, and the lines looked up.
+    steps: u64 = 0,
+    looked: u64 = 0,
+    /// Private: the key the lines are hashed under once `compare.hash` has
+    /// crowded them; null while it has not.
+    key: ?keyed.Key = null,
 
     /// Lines hashed ahead of their lookups, each slot fetched while the
     /// others hash. At most 64, the bits of a mask.
@@ -55,6 +63,9 @@ pub const Table = struct {
     pub fn reset(t: *Table, gpa: Allocator, lines: usize) Allocator.Error!void {
         t.classes = 0;
         t.interned = 0;
+        t.steps = 0;
+        t.looked = 0;
+        t.key = null;
         t.first.clearRetainingCapacity();
         const want = std.math.ceilPowerOfTwoAssert(usize, @max(64, lines / 3 * 2));
         try fit.resize(gpa, &t.slots, want);
@@ -63,6 +74,10 @@ pub const Table = struct {
 
     fn tagOf(h: u64) u32 {
         return @truncate(h >> 32);
+    }
+
+    fn hashOf(t: *const Table, line: []const u8, compare: Compare) u64 {
+        return if (t.key) |*key| keyed.hash(line, compare, key) else compare_mod.hash(line, compare);
     }
 
     /// The id of each of lines `from .. to` of side `side` of `texts`, into
@@ -78,6 +93,8 @@ pub const Table = struct {
         while (at < to) {
             const n = @min(batch, to - at);
             try t.reserve(gpa, n);
+            if (t.key == null and keyed.crowded(t.steps, t.looked)) t.rekey(texts, compare);
+            t.looked += n;
             const mask = t.slots.items.len - 1;
             var repeats: u64 = 0;
             for (hashes[0..n], at.., 0..) |*h, i, k| {
@@ -86,7 +103,7 @@ pub const Table = struct {
                     repeats |= @as(@TypeOf(repeats), 1) << @intCast(k);
                     continue;
                 }
-                h.* = compare_mod.hash(line, compare);
+                h.* = t.hashOf(line, compare);
                 @prefetch(&t.slots.items[tagOf(h.*) & mask], .{ .rw = .write });
             }
             for (hashes[0..n], at.., 0..) |h, i, k| {
@@ -109,7 +126,9 @@ pub const Table = struct {
         const tag = tagOf(h);
         const slots = t.slots.items;
         const mask = slots.len - 1;
-        var at: usize = tag & mask;
+        const home: usize = tag & mask;
+        var at = home;
+        defer t.steps += (at -% home) & mask;
         while (true) : (at = (at + 1) & mask) {
             const slot = slots[at];
             if (slot == 0) {
@@ -123,6 +142,23 @@ pub const Table = struct {
                 const id: u32 = @as(u32, @truncate(slot)) - 1;
                 if (compare_mod.sameForm(texts.line(t.first.items[id]), line, compare)) return id;
             }
+        }
+    }
+
+    /// Hash every line again under a key of `texts` and give each its slot
+    /// by that; the ids stay.
+    fn rekey(t: *Table, texts: *const Texts, compare: Compare) void {
+        var whole: [3][]const u8 = undefined;
+        for (texts.sides[0..texts.count], whole[0..texts.count]) |side, *text| text.* = side.text;
+        t.key = keyed.keyOf(whole[0..texts.count]);
+        const slots = t.slots.items;
+        @memset(slots, 0);
+        const mask = slots.len - 1;
+        for (t.first.items, 0..) |global, id| {
+            const tag = tagOf(t.hashOf(texts.line(global), compare));
+            var at: usize = tag & mask;
+            while (slots[at] != 0) at = (at + 1) & mask;
+            slots[at] = (@as(u64, tag) << 32) | @as(u64, id + 1);
         }
     }
 
@@ -211,4 +247,36 @@ test "a run of one line keeps its id across batches and ranges" {
     try t.internLines(gpa, &texts, 0, 37, 100, ids[37..], .{});
     // Ids are given in the order values are first seen.
     for (ids, want) |id, value| try expect.equal(ids[std.mem.findScalar(u32, &want, value).?], id);
+}
+
+test "lines that share one hash cost a few slots each and keep their ids" {
+    const gpa = std.testing.allocator;
+    const lines = 4000;
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(gpa);
+    var ends: std.ArrayList(u32) = .empty;
+    defer ends.deinit(gpa);
+    // The first eight bytes cancel a constant of Wyhash's, and the next
+    // eight then have no part in the value.
+    const start = "\xdb\x28\xb4\xa0\xd1\x7e\x03\xe7";
+    for (0..lines) |i| {
+        try text.print(gpa, "{s}{d:0>8}the same in each.\n", .{ start, i });
+        try ends.append(gpa, @intCast(text.items.len));
+    }
+    var texts: Texts = .{ .count = 1 };
+    texts.sides[0] = .{ .text = text.items, .ends = ends.items };
+    var t: Table = .{};
+    defer t.deinit(gpa);
+    var ids: [lines]u32 = undefined;
+    for ([_]Compare{ .{}, .{ .whitespace = .{ .at_eol = true } } }) |compare| {
+        try expect.equal(compare_mod.hash(texts.line(0), compare), compare_mod.hash(texts.line(1), compare));
+        try t.reset(gpa, lines);
+        try t.internLines(gpa, &texts, 0, 0, lines, &ids, compare);
+        for (ids, 0..) |id, i| try expect.equal(@as(u32, @intCast(i)), id);
+        try std.testing.expect(t.steps < 32 * lines);
+        // Found again under the same ids.
+        try t.internLines(gpa, &texts, 0, 0, lines, &ids, compare);
+        for (ids, 0..) |id, i| try expect.equal(@as(u32, @intCast(i)), id);
+        try expect.equal(@as(u32, lines), t.classes);
+    }
 }
