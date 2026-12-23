@@ -187,3 +187,21 @@ test "a cleanup ends when its task is canceled, and at a raised flag leaves the 
         }
     }
 }
+
+test "applying a patch asks before each search whether its task is canceled" {
+    const gpa = std.testing.allocator;
+    var p = try parallax.patch.parse(gpa, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+A\n@@ -2 +2 @@\n-b\n+B\n", .{});
+    defer p.deinit();
+    for ([_]usize{ 1, 2, 3 }) |limit| {
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        var layer: Limited = .init(std.testing.io, .{ .limit = limit });
+        const applied = parallax.patch.apply(gpa, &out.writer, "a\nb\n", p.files[0], .{ .io = layer.io() }, null);
+        if (limit < 3) {
+            try expect.failure(error.Canceled, applied);
+        } else {
+            try applied;
+            try std.testing.expectEqualStrings("A\nB\n", out.written());
+        }
+    }
+}

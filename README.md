@@ -247,8 +247,10 @@ a line, refuses a line that begins with a tab and a hunk that changes nothing, a
 `patch.apply` writes the base with one file's hunks applied, by GNU patch's
 rules. Hunks apply in order, each after the end of the one before. A hunk is
 looked for at its stated line plus the offset the hunks before it found, then
-further away, one line at a time, after and then before, within `max_offset`;
-failing that, again with up to `fuzz` context lines ignored at each end. A hunk
+at the nearest line it matches at, the later of two as near, within `max_offset`;
+failing that, again with up to `fuzz` context lines ignored at each end. A search
+takes time linear in the base's lines and the hunk's, and `io` is asked before
+each whether the calling task is canceled. A hunk
 with less context at its start than at its end only applies at the start of the
 file, and the other way round at the end. Context lines are taken from the base,
 never from the patch, so ignored context is kept. `reverse` applies the patch

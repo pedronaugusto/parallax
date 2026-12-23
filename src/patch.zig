@@ -53,4 +53,5 @@ pub const apply = @import("patch/apply.zig").apply;
 test {
     _ = @import("patch/hunk.zig");
     _ = @import("patch/parse.zig");
+    _ = @import("patch/apply.zig");
 }

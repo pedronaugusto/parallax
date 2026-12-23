@@ -91,8 +91,8 @@ pub const ApplyOptions = struct {
     /// GNU patch's fuzz factor: how many leading and trailing context lines
     /// a hunk may ignore when it does not match as it stands (0 is exact).
     fuzz: u8 = 0,
-    /// The furthest a hunk may move from where the hunks before it put it;
-    /// null is anywhere after the previous hunk.
+    /// The furthest a hunk may move, either way, from where the hunks
+    /// before it put it; null is anywhere after the previous hunk.
     max_offset: ?u32 = null,
     /// Lines match when their comparison forms are the same.
     compare: Compare = .{},
@@ -106,6 +106,11 @@ pub const ApplyOptions = struct {
     /// given, as GNU patch's -f does; applying it again with `reverse`
     /// flipped is what GNU patch's -t does.
     reversed_hint: ?*bool = null,
+    /// The caller's Io. When given, the call asks it before each search, one
+    /// for each hunk at each fuzz, whether the calling task is canceled, and
+    /// returns `error.Canceled` if so. Nothing is promised then about what
+    /// the writer holds.
+    io: ?std.Io = null,
 };
 
 /// What became of one hunk.
@@ -126,4 +131,4 @@ pub const HunkResult = union(enum) {
     rejected,
 };
 
-pub const ApplyError = error{ OutOfMemory, WriteFailed, HunkFailed, InputTooLarge, InvalidResults };
+pub const ApplyError = error{ OutOfMemory, WriteFailed, HunkFailed, InputTooLarge, InvalidResults, Canceled };

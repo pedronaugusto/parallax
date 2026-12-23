@@ -26,10 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - `HunkResult.applied.offset` is an `i64`: a hunk stated at any line a header can name reports how far it moved.
+- `patch.ApplyError` gains `Canceled`, returned only when `ApplyOptions.io` is given.
 
 ### Added
 
 - `Interner.rehash` gives every item its slot again after the context's hash has changed; the ids stay.
+- `ApplyOptions.io`: asked before each search for a hunk whether the calling task is canceled.
 
 ### Fixed
 
@@ -41,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - At `Level.minimal` the same change on both sides is a conflict where the two sides are the same whole text or sequence, as it is elsewhere.
 - `HunkOptions.function_context` looks for the end of a function once, however many changes the function holds.
 - `HunkResult.applied.at` is never past the end of the base, and lines a hunk adds past the end take no more time than lines added at it.
+- `patch.apply` looks for a hunk in time linear in the base's lines and the hunk's, whatever line the hunk states.
+- `ApplyOptions.max_offset` holds for a hunk stated before the end of the previous hunk too, and such a hunk is only looked for after that end.
 
 ## [0.4.1] - 2026-12-20
 

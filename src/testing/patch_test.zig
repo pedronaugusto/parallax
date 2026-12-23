@@ -235,6 +235,20 @@ test "a hunk stated at any line a header can name reports where it went in the b
     try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = 3, .offset = 2, .fuzz = 0 } }, results[1]);
 }
 
+test "max_offset holds for a hunk stated before the end of the one before it" {
+    const gpa = std.testing.allocator;
+    const text = "@@ -3 +3 @@\n-c\n+C\n@@ -1 +1 @@\n-d\n+D\n";
+    var results: [2]parallax.patch.HunkResult = undefined;
+    for ([_]u32{ 0, 2 }) |max_offset| {
+        try expect.failure(error.HunkFailed, applyText(gpa, "a\nb\nc\nd\n", text, .{ .max_offset = max_offset }, &results));
+        try expect.equal(parallax.patch.HunkResult.rejected, results[1]);
+    }
+    const out = try applyText(gpa, "a\nb\nc\nd\n", text, .{ .max_offset = 3 }, &results);
+    defer gpa.free(out);
+    try std.testing.expectEqualStrings("a\nb\nC\nD\n", out);
+    try expect.equal(@as(i64, 3), results[1].applied.offset);
+}
+
 test "a reversed or already applied patch is noticed where GNU patch notices it" {
     const gpa = std.testing.allocator;
     const c = try corpus.Corpus.parse(reversed_corpus);
