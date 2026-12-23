@@ -119,8 +119,6 @@ fn evented(runtime: *reactor.Runtime) !?std.Io {
         error.BackendUnavailable => return null,
         else => |e| return e,
     };
-    errdefer runtime.deinit();
-    try runtime.start();
     return runtime.io();
 }
 
