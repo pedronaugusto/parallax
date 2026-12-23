@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `RefineOptions.cleanup` takes time linear in the token script for each of its passes, and gives what it gave. `RefineOptions.stop` and `.io` are read before each pass: a raised flag leaves the token diff's script as it is, a canceled task ends the call with `error.Canceled`.
 - Narrowing and joining a merge's conflicts takes time linear in their number.
 - `Options.max_work` caps histogram and patience too: each region they take up is a work unit, beside each Myers sweep.
+- At `Level.minimal` the same change on both sides is a conflict where the two sides are the same whole text or sequence, as it is elsewhere.
 
 ## [0.4.1] - 2026-12-20
 

@@ -301,13 +301,15 @@ pub fn merge(d: *Differ, base: []const u8, ours: []const u8, theirs: []const u8,
     const lens: [3]u32 = .{ b.len(), o.len(), t.len() };
 
     // The sides git takes whole: both the same, or one side with no change.
-    if (std.mem.eql(u8, ours, theirs)) {
-        try d.whole(if (std.mem.eql(u8, base, ours)) .unchanged else .same, lens);
+    // The same change on both is a conflict at `.minimal`, as anywhere.
+    const unchanged = std.mem.eql(u8, base, ours);
+    if ((unchanged or options.level != .minimal) and std.mem.eql(u8, ours, theirs)) {
+        try d.whole(if (unchanged) .unchanged else .same, lens);
         // a result borrows the workspace until the next call on `d`, as the file's contract says
         result.regions = regions.items;
         return result;
     }
-    if (std.mem.eql(u8, base, ours)) {
+    if (unchanged) {
         try d.whole(.theirs, lens);
         // a result borrows the workspace until the next call on `d`, as the file's contract says
         result.regions = regions.items;
@@ -393,12 +395,13 @@ pub fn mergeSequences(d: *Differ, base_ids: []const class.ClassId, our_ids: []co
         for ([_][]const class.ClassId{ base_ids, our_ids, their_ids }) |side| for (side) |id| aegis.assert.invariant(id.compare(bound) == .lt, "id.compare(bound) == .lt");
     }
     const lens: [3]u32 = .{ @intCast(base.len), @intCast(ours.len), @intCast(theirs.len) };
-    if (std.mem.eql(u32, ours, theirs)) {
-        try d.whole(if (std.mem.eql(u32, base, ours)) .unchanged else .same, lens);
+    const unchanged = std.mem.eql(u32, base, ours);
+    if ((unchanged or options.level != .minimal) and std.mem.eql(u32, ours, theirs)) {
+        try d.whole(if (unchanged) .unchanged else .same, lens);
         return .{ .regions = regions.items, .conflicts = 0 };
     }
     // Nothing is ignored between ids: a side unlike base has a change.
-    if (std.mem.eql(u32, base, ours)) {
+    if (unchanged) {
         try d.whole(.theirs, lens);
         return .{ .regions = regions.items, .conflicts = 0 };
     }

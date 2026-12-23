@@ -246,6 +246,23 @@ test "max_work counts the regions histogram and patience take up" {
     }
 }
 
+test "at the minimal level the same change on both sides is a conflict, whole texts too" {
+    var d: parallax.Differ = .init(std.testing.allocator);
+    defer d.deinit();
+    for ([_][]const u8{ "b\n", "b\nkept\n" }, [_][]const u8{ "a\n", "a\nkept\n" }) |side, base| {
+        try expect.equal(@as(u32, 1), (try d.merge(base, side, side, .{ .level = .minimal })).conflicts);
+        try expect.equal(@as(u32, 0), (try d.merge(base, side, side, .{ .level = .eager })).conflicts);
+        try expect.equal(@as(u32, 0), (try d.merge(side, side, side, .{ .level = .minimal })).conflicts);
+    }
+    const ids = [_]parallax.ClassId{ .fromRaw(0), .fromRaw(1) };
+    const base = ids[0..1];
+    const side = ids[1..2];
+    for ([_]parallax.merge.Level{ .minimal, .eager }, [_]u32{ 1, 0 }) |level, conflicts| {
+        try expect.equal(conflicts, (try d.mergeSequences(base, side, side, .{ .classes = .fromRaw(2), .level = level }, .{})).conflicts);
+        try expect.equal(@as(u32, 0), (try d.mergeSequences(base, base, base, .{ .classes = .fromRaw(2), .level = level }, .{})).conflicts);
+    }
+}
+
 test "close conflicts join into one, however many, and far ones keep their order" {
     const gpa = std.testing.allocator;
     const conflicts = 2000;
