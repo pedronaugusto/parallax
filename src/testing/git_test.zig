@@ -290,6 +290,27 @@ test "a side that changes only whitespace the comparison ignores has no change, 
     try std.testing.expectEqualStrings("\na \n\n", unchanged.bytes);
 }
 
+test "lines added after our last line, which has no newline, are written as git writes them" {
+    const gpa = std.testing.allocator;
+    // git merge -Xignore-space-at-eol, -Xignore-space-change,
+    // -Xignore-all-space and -Xignore-cr-at-eol all write this.
+    for ([_]parallax.Compare{
+        .{ .whitespace = .{ .at_eol = true } },
+        .{ .whitespace = .{ .change = true } },
+        .{ .whitespace = .{ .all = true } },
+        .{ .whitespace = .{ .cr_at_eol = true } },
+    }) |c| {
+        var m = try parallax.merge.mergeAlloc(gpa, "x\na\n", "y\na", "x\na\nb\n", .{ .merge = .{ .compare = c } });
+        defer m.deinit();
+        try std.testing.expectEqualStrings("y\nab\n", m.bytes);
+        try expect.equal(@as(u32, 0), m.conflicts);
+    }
+    // With no flag the missing newline is a change of ours, beside theirs.
+    var exact = try parallax.merge.mergeAlloc(gpa, "x\na\n", "y\na", "x\na\nb\n", .{});
+    defer exact.deinit();
+    try expect.equal(@as(u32, 1), exact.conflicts);
+}
+
 /// Our lines' content as git's line merge reads it: a letter or digit.
 const LineContent = struct {
     ours: parallax.Lines,

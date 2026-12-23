@@ -48,6 +48,9 @@ pub const Options = struct {
     algorithm: Algorithm = .myers,
     /// Prove the Myers scripts minimal.
     minimal: bool = false,
+    /// Under a whitespace flag a last line without a newline can match one
+    /// with it. The merge takes ours, and lines of theirs that follow are
+    /// then written on the same line, as git writes them.
     compare: Compare = .{},
     style: Style = .merge,
     /// git merge-file's; git's merge machinery passes `.zealous`.
@@ -76,7 +79,7 @@ pub const Region = struct {
 
     pub const Kind = enum {
         /// Taken from ours, which may differ from base only in what the
-        /// comparison ignores.
+        /// comparison ignores, the newline of a last line among it.
         unchanged,
         /// Only ours changed.
         ours,

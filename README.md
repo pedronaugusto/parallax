@@ -274,6 +274,10 @@ flipped is what GNU patch's `-t` does.
 diff3 is capped at eager, as in git. `Resolve` is `markers`, `ours`, `theirs` or
 `both` (git's union).
 
+Under a whitespace flag a last line without a newline can match one with it. The
+merge then keeps ours, and lines theirs adds after it are written on the same line,
+byte for byte as git writes them.
+
 `Differ.mergeSequences` merges any three interned sequences the same way, in
 every style and level; `content` tells `.zealous_alnum` which tokens count as
 having a letter or digit. `merge.parseMarkers` reads marked text back, one part
