@@ -116,6 +116,8 @@ const Hunk = struct {
 
 pub const Buffers = struct {
     hunks: std.ArrayList(Hunk) = .empty,
+    /// The hunks with each conflict narrowed, before the close ones join.
+    narrowed: std.ArrayList(Hunk) = .empty,
     same: std.ArrayList(Hunk) = .empty,
     regions: std.ArrayList(Region) = .empty,
     refine: std.ArrayList(Change) = .empty,
@@ -191,7 +193,7 @@ pub fn solve(in: Input, context: anytype, xs1: []const Change, xs2: []const Chan
         .zdiff3 => trim(in),
         .merge, .diff3 => if (@backingInt(level) >= @backingInt(Level.zealous)) {
             try refine(in);
-            join(in, context, level == .zealous_alnum);
+            try join(in, context, level == .zealous_alnum);
         },
     }
     return regions(in);
@@ -300,15 +302,17 @@ fn walk(in: Input, level: Level, xs1: []const Change, xs2: []const Change) Alloc
 }
 
 /// `xdl_refine_conflicts`: diff the two sides of each conflict against each
-/// other and keep only the runs where they differ as conflicts. Nothing is
-/// refined when one side is empty.
+/// other and keep only the runs where they differ as conflicts, into
+/// `narrowed`. Nothing is refined when one side is empty.
 fn refine(in: Input) core.Error!void {
-    const hunks = &in.buffers.hunks;
+    const narrowed = &in.buffers.narrowed;
     const out = &in.buffers.refine;
-    var at: usize = 0;
-    while (at < hunks.items.len) : (at += 1) {
-        const m = hunks.items[at];
-        if (m.mode != .conflict or m.len1 == 0 or m.len2 == 0) continue;
+    narrowed.clearRetainingCapacity();
+    for (in.buffers.hunks.items) |m| {
+        if (m.mode != .conflict or m.len1 == 0 or m.len2 == 0) {
+            try narrowed.append(in.gpa, m);
+            continue;
+        }
         out.clearRetainingCapacity();
         const s1: usize = @intCast(m.at1);
         const s2: usize = @intCast(m.at2);
@@ -322,12 +326,14 @@ fn refine(in: Input) core.Error!void {
             .io = in.io,
         }, out);
         if (out.items.len == 0) {
-            hunks.items[at].mode = .identical;
+            var same = m;
+            same.mode = .identical;
+            try narrowed.append(in.gpa, same);
             continue;
         }
         for (out.items, 0..) |c, n| {
             const first = n == 0;
-            const piece: Hunk = .{
+            try narrowed.append(in.gpa, .{
                 .mode = .conflict,
                 .at0 = if (first) m.at0 else m.at0 + m.len0,
                 .len0 = if (first) m.len0 else 0,
@@ -335,36 +341,31 @@ fn refine(in: Input) core.Error!void {
                 .len1 = c.old_len,
                 .at2 = m.at2 + c.new_start,
                 .len2 = c.new_len,
-            };
-            if (first) {
-                hunks.items[at] = piece;
-            } else {
-                at += 1;
-                try hunks.insert(in.gpa, at, piece);
-            }
+            });
         }
     }
 }
 
 /// `xdl_simplify_non_conflicts`: two conflicts with three lines or fewer
 /// between them read more easily as one, and so, with `without_alnum`, do
-/// two with nothing but punctuation and space between them.
-fn join(in: Input, context: anytype, without_alnum: bool) void {
+/// two with nothing but punctuation and space between them. The hunks are
+/// `narrowed` with those joined.
+fn join(in: Input, context: anytype, without_alnum: bool) Allocator.Error!void {
     const hunks = &in.buffers.hunks;
-    var at: usize = 0;
-    while (at + 1 < hunks.items.len) {
-        const m = &hunks.items[at];
-        const next = hunks.items[at + 1];
-        const begin = m.at1 + m.len1;
-        const far = next.at1 - begin > 3 and (!without_alnum or anyContent(in.source, context, begin, next.at1 - begin));
-        if (m.mode != .conflict or next.mode != .conflict or far) {
-            at += 1;
-            continue;
+    hunks.clearRetainingCapacity();
+    for (in.buffers.narrowed.items) |next| {
+        if (hunks.items.len != 0) {
+            const m = &hunks.items[hunks.items.len - 1];
+            const begin = m.at1 + m.len1;
+            const far = next.at1 - begin > 3 and (!without_alnum or anyContent(in.source, context, begin, next.at1 - begin));
+            if (m.mode == .conflict and next.mode == .conflict and !far) {
+                m.len0 = next.at0 + next.len0 - m.at0;
+                m.len1 = next.at1 + next.len1 - m.at1;
+                m.len2 = next.at2 + next.len2 - m.at2;
+                continue;
+            }
         }
-        m.len0 = next.at0 + next.len0 - m.at0;
-        m.len1 = next.at1 + next.len1 - m.at1;
-        m.len2 = next.at2 + next.len2 - m.at2;
-        _ = hunks.orderedRemove(at + 1);
+        try hunks.append(in.gpa, next);
     }
 }
 

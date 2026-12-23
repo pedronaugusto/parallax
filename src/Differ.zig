@@ -157,8 +157,8 @@ fn eachList(d: *Differ, context: anytype, comptime f: anytype) void {
         &c.patience.piles,    &c.patience.tops,   &c.patience.backbone, &c.patience.todo,
         &c.patience.slot_of,  &c.flags_a,         &c.flags_b,           &d.ends[0],
         &d.ends[1],           &d.ends[2],         &d.ids,               &d.changes,
-        &d.changes_theirs,    &m.hunks,           &m.same,              &m.regions,
-        &m.refine,
+        &d.changes_theirs,    &m.hunks,           &m.narrowed,          &m.same,
+        &m.regions,           &m.refine,
     }) |list| f(context, list);
 }
 

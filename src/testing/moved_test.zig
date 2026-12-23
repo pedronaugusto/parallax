@@ -217,6 +217,41 @@ test "a capped script still reproduces the new side" {
     try support.expectApplies(d.diff);
 }
 
+test "close conflicts join into one, however many, and far ones keep their order" {
+    const gpa = std.testing.allocator;
+    const conflicts = 2000;
+    // One shared line between two conflicts, then four.
+    for ([_]usize{ 1, 4 }) |apart| {
+        var texts: [3]std.Io.Writer.Allocating = @splat(.init(gpa));
+        defer for (&texts) |*t| t.deinit();
+        for ([_][]const u8{ "base", "ours", "theirs" }, &texts) |name, *t| for (0..conflicts) |i| {
+            try t.writer.print("{s} {d}\n", .{ name, i });
+            for (0..apart) |k| try t.writer.print("shared {d} {d}\n", .{ i, k });
+        };
+        var d: parallax.Differ = .init(gpa);
+        defer d.deinit();
+        const m = try d.merge(texts[0].written(), texts[1].written(), texts[2].written(), .{ .level = .zealous });
+        try expect.equal(@as(u32, if (apart == 1) 1 else conflicts), m.conflicts);
+        var at: u32 = 0;
+        for (m.regions) |r| {
+            try expect.equal(at, r.ours.start);
+            at += r.ours.len;
+        }
+        try expect.equal(m.ours.len(), at);
+    }
+    // One conflict of many lines, narrowed to as many as differ.
+    var sides: [2]std.Io.Writer.Allocating = @splat(.init(gpa));
+    defer for (&sides) |*t| t.deinit();
+    for ([_][]const u8{ "ours", "theirs" }, &sides) |name, *t| for (0..conflicts) |i| {
+        try t.writer.print("{s} {d}\n", .{ name, i });
+        for (0..4) |k| try t.writer.print("shared {d} {d}\n", .{ i, k });
+    };
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const m = try d.merge("base\n", sides[0].written(), sides[1].written(), .{ .level = .zealous });
+    try expect.equal(@as(u32, conflicts), m.conflicts);
+}
+
 test "stat counts both sides of every run, and ratio the matched share" {
     var d = try parallax.diffLines(std.testing.allocator, "a\nb\nc\n", "a\nx\ny\nc\n", .{});
     defer d.deinit();
