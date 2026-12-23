@@ -78,10 +78,12 @@ pub const Context = struct {
     minimal: bool,
     /// Work units before the search describes what is left coarsely; 0 is
     /// no cap.
-    // docs/design.md#numeric-boundaries; core unwraps a Work cap once; the loop counts only sweeps.
+    // docs/design.md#numeric-boundaries; core unwraps a Work cap once; the loops count sweeps and regions.
     max_work: u64,
-    /// Work units spent, over every search the diff makes.
+    /// Sweeps spent, over every search the diff makes.
     work: u64 = 0,
+    /// Histogram or patience regions taken up, each a work unit too.
+    regions: u64 = 0,
     /// A caller's flag: once it is raised, what is left is described
     /// coarsely, as when `max_work` runs out.
     stop: ?*const Stop = null,
@@ -106,17 +108,17 @@ pub const Context = struct {
     }
 
     /// Whether a cap, a stop flag or a cancellation can end the search
-    /// early. None can, most of the time, and then a work unit costs one
-    /// test of this.
-    fn bounded(c: *const Context) bool {
+    /// early. None can, most of the time, and then a sweep
+    /// or a region costs one test of this.
+    pub fn bounded(c: *const Context) bool {
         return c.max_work != 0 or c.stop != null or c.io != null;
     }
 
     /// Whether the cap is reached or the caller asked to stop: the search
     /// ends here.
-    noinline fn exhausted(c: *const Context) bool {
+    pub noinline fn exhausted(c: *const Context) bool {
         @branchHint(.cold);
-        return (c.max_work != 0 and c.work >= c.max_work) or c.stopped();
+        return (c.max_work != 0 and c.work + c.regions >= c.max_work) or c.stopped();
     }
 };
 

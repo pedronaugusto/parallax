@@ -121,8 +121,8 @@ same machinery with caller-provided anchors and indentation rather than text
 callbacks. Minimal and anchored behavior are options on these algorithms, not
 additional public algorithm variants.
 
-`max_work` on line and sequence diffs counts Myers forward/backward sweeps;
-zero adds no cap. Remaining work becomes a coarse deletion/insertion when the
+`max_work` on line and sequence diffs counts Myers forward/backward sweeps
+and the regions histogram and patience take up, each one unit; zero adds no cap. Remaining work becomes a coarse deletion/insertion when the
 cap is exhausted, preserving a valid script. This bounds search reproducibly
 without a wall-clock deadline; it is not a count of every scanning or rendering
 operation. A caller-raised atomic `stop` is read at work units and regions and
@@ -239,10 +239,10 @@ from another. Callers still supply one shared interning domain and IDs below
 `classes`; `fromRaw` establishes representation, not membership. Runtime-safety
 builds check this existing sequence precondition before kernel entry.
 
-`Work` counts Myers sweeps; zero retains the unlimited policy. Core extracts
-the cap once and keeps the validated one-unit search loop raw. The internal
-cap widens in the same domain to u64, preserving the original run layout. `Bytes` counts
-retained storage, and `shrink` compares byte counts. Array capacity converts
+`Work` counts Myers sweeps and histogram and patience regions; zero retains the
+unlimited policy. Core extracts the cap once and keeps the validated one-unit
+search loop raw. The internal cap widens in the same domain to u64, preserving
+the original run layout. `Bytes` counts retained storage, and `shrink` compares byte counts. Array capacity converts
 at the storage owner by actual element width. The allocator checks each
 extent before publishing capacity; disjoint live allocations cannot exceed
 the address space. Byte-only accounting therefore retains raw multiplication

@@ -43,10 +43,10 @@ changes_theirs: std.ArrayList(Change) = .empty,
 merge_buffers: threeway.Buffers = .{},
 /// Private: the refinement's scratch.
 refine_buffers: refine_mod.Buffers = .{},
-/// Private: work units the last call spent, which the tests read.
+/// Private: Myers sweeps the last call spent, which the tests read.
 work: u64 = 0,
 
-/// The number of Myers forward/backward sweeps.
+/// A count of Myers sweeps and of histogram and patience regions.
 pub const Work = core.Work;
 /// A caller's stop flag (`Options.stop`).
 pub const Stop = core.Stop;
@@ -66,9 +66,10 @@ pub const Options = struct {
     /// git's default since 2.14. The merge machinery turns it off.
     indent_heuristic: bool = true,
     compare: Compare = .{},
-    /// Work units (one forward plus backward Myers sweep) before the diff
-    /// falls back to a coarser script that is still correct. 0 is no cap;
-    /// git's own give-up rules stay in force.
+    /// Work units (one forward plus backward Myers sweep, or one histogram
+    /// or patience region) before the diff falls back to a coarser script
+    /// that is still correct. 0 is no cap; git's own give-up rules stay in
+    /// force.
     max_work: Work = .fromRaw(0),
     /// Old-side lines starting with one of these stay context where an
     /// order allows: git --anchored. Read by patience only (git's --anchored
@@ -92,6 +93,7 @@ pub const Options = struct {
 pub const SequenceOptions = struct {
     algorithm: Algorithm = .myers,
     minimal: bool = false,
+    /// As `Options.max_work`.
     max_work: Work = .fromRaw(0),
     /// Every id is below this.
     classes: class.ClassCount,

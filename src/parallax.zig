@@ -35,7 +35,7 @@ pub const OpIterator = diff.OpIterator;
 pub const Diff = diff.Diff;
 /// The reusable workspace every diff and merge goes through.
 pub const Differ = diff.Differ;
-/// Myers forward/backward sweep count.
+/// A count of Myers sweeps and of histogram and patience regions.
 pub const Work = diff.Work;
 /// A caller's stop flag (`Options.stop`).
 pub const Stop = diff.Stop;

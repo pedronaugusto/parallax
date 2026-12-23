@@ -151,8 +151,8 @@ it, by the indentation heuristic or to line up with a change on the other side.
 Every recursion in git is an explicit work stack here, taken in the same order,
 so stack use is constant: the deep inputs diff on a 64 KiB stack.
 
-`Options.max_work = .fromRaw(n)` caps the work a diff may do, in Myers sweeps; past it the rest
-is described as one deletion and one insertion. The cap is a count, not a clock,
+`Options.max_work = .fromRaw(n)` caps the work a diff may do, in Myers sweeps and
+histogram or patience regions; past it the rest is described as one deletion and one insertion. The cap is a count, not a clock,
 so the answer is the same on every machine. `Options.stop` is the flag a caller
 raises instead, from any thread, when it no longer wants the answer: it is read
 once per sweep and once per region, and from then on the rest is described the

@@ -217,6 +217,35 @@ test "a capped script still reproduces the new side" {
     try support.expectApplies(d.diff);
 }
 
+test "max_work counts the regions histogram and patience take up" {
+    const gpa = std.testing.allocator;
+    const blocks = 500;
+    var old: std.Io.Writer.Allocating = .init(gpa);
+    defer old.deinit();
+    var new: std.Io.Writer.Allocating = .init(gpa);
+    defer new.deinit();
+    // The lines numbered on both sides occur once and split a block from
+    // the next; `both` occurs once in a block alone, and splits it in two.
+    for (0..blocks) |i| {
+        try old.writer.print("block {d}\nold {d}\nboth\nwas {d}\n", .{ i, i, i });
+        try new.writer.print("block {d}\nnew {d}\nboth\nis {d}\n", .{ i, i, i });
+    }
+    for ([_]parallax.Algorithm{ .histogram, .patience }, [_]usize{ 1, blocks }) |algorithm, coarse| {
+        var full = try parallax.diffLines(gpa, old.written(), new.written(), .{ .algorithm = algorithm });
+        defer full.deinit();
+        try expect.equal(@as(usize, 2 * blocks), full.diff.changes.len);
+        // One region: histogram has split off the first line, patience
+        // every block.
+        var capped = try parallax.diffLines(gpa, old.written(), new.written(), .{ .algorithm = algorithm, .max_work = .fromRaw(1) });
+        defer capped.deinit();
+        try expect.equal(coarse, capped.diff.changes.len);
+        try support.expectApplies(capped.diff);
+        var generous = try parallax.diffLines(gpa, old.written(), new.written(), .{ .algorithm = algorithm, .max_work = .fromRaw(1_000_000) });
+        defer generous.deinit();
+        try expect.equalSlices(Change, full.diff.changes, generous.diff.changes);
+    }
+}
+
 test "close conflicts join into one, however many, and far ones keep their order" {
     const gpa = std.testing.allocator;
     const conflicts = 2000;

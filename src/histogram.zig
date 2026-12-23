@@ -50,9 +50,9 @@ pub fn diff(c: *myers.Context, h: *Buffers, a: []const u32, b: []const u32, fa: 
     try h.stack.append(gpa, .{ .line1 = 1, .count1 = a.len, .line2 = 1, .count2 = b.len });
     while (h.stack.pop()) |r| {
         try c.checkCancel();
-        // Asked to stop: what is left is one deletion and one insertion
-        // per region.
-        if (c.stop != null and c.stopped()) {
+        // The cap is reached, or the caller asked to stop: what is left is
+        // one deletion and one insertion per region.
+        if (c.bounded() and c.exhausted()) {
             s.markA(r.line1, r.count1);
             s.markB(r.line2, r.count2);
             continue;
@@ -84,6 +84,7 @@ const State = struct {
         if (r.count1 == 0 and r.count2 == 0) return;
         if (r.count1 == 0) return s.markB(r.line2, r.count2);
         if (r.count2 == 0) return s.markA(r.line1, r.count1);
+        s.c.regions += 1;
 
         var lcs: Lcs = .{};
         if (try s.findLcs(&lcs, r.line1, r.count1, r.line2, r.count2)) {

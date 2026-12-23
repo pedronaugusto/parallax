@@ -40,7 +40,7 @@ pub const OpIterator = script.OpIterator;
 pub const Diff = script.Diff;
 /// The reusable workspace every diff and merge goes through.
 pub const Differ = @import("Differ.zig");
-/// Myers forward/backward sweep count.
+/// A count of Myers sweeps and of histogram and patience regions.
 pub const Work = Differ.Work;
 /// A caller's stop flag, which a diff reads while it runs.
 pub const Stop = Differ.Stop;

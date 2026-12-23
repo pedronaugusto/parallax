@@ -72,9 +72,9 @@ pub fn diff(
     try p.todo.append(gpa, .{ .line1 = 0, .count1 = @intCast(a.len), .line2 = 0, .count2 = @intCast(b.len) });
     while (p.todo.pop()) |r| {
         try c.checkCancel();
-        // Asked to stop: what is left is one deletion and one insertion
-        // per region.
-        if (c.stop != null and c.stopped()) {
+        // The cap is reached, or the caller asked to stop: what is left is
+        // one deletion and one insertion per region.
+        if (c.bounded() and c.exhausted()) {
             s.fa.setRange(r.line1, r.count1);
             s.fb.setRange(r.line2, r.count2);
             continue;
@@ -101,6 +101,7 @@ fn State(comptime Anchor: type) type {
                 return;
             }
             if (r.count2 == 0) return s.fa.setRange(r.line1, r.count1);
+            s.c.regions += 1;
             const p = s.p;
             const gpa = s.c.gpa;
 

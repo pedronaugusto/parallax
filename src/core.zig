@@ -25,7 +25,8 @@ pub const Buffers = struct {
     flags_b: std.ArrayList(u8) = .empty,
 };
 
-/// Myers forward/backward sweep count, distinct from lines and bytes.
+/// A count of Myers sweeps and of histogram and patience regions, distinct
+/// from lines and bytes.
 pub const Work = aegis.units.Count(struct {}, u32);
 /// Whether a caller asked a diff to stop.
 pub const Raised = @import("stop.zig").Raised;
