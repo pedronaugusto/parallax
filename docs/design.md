@@ -111,7 +111,11 @@ Its explicit stack preserves traversal order without recursive stack growth.
 Histogram uses occurrence chains with a 64-entry limit and generation-stamped
 arrays. Patience uses unique matching lines, optionally constrained by anchors,
 and an ordered backbone; its slots are cleared per region. Unanchorable regions
-fall back to Myers using that region's counts. These are distinct buffer
+fall back to Myers using that region's counts. A histogram region reads all its
+lines and is split at one run, so many runs of one length cost a region each, and
+the time is quadratic in them, as git's is. `core.Run.histogram_reads` bounds what the
+regions read, and Myers takes those left; only refinement, which has no git output
+to match, sets it. These are distinct buffer
 strategies, not a shared promise that every algorithm uses stamped arrays.
 
 `core.diff` runs the selected algorithm, compacts both sets of flags and builds
@@ -152,7 +156,10 @@ Refinement tokenizes the whole old and new runs of a change, so matches can move
 across line breaks. Words group letters, digits, underscore and bytes at least
 0x80, or runs of space/tab/carriage return; newlines are separate tokens.
 Characters are UTF-8 scalars with each invalid byte a separate token; bytes are
-individual bytes. Token comparison uses the chosen comparison form. Cleanup
+individual bytes. Token comparison uses the chosen comparison form. Histogram's
+regions read a change's tokens a fixed number of times over and Myers does the rest,
+so a long change whose lines each keep a key and change a value costs no more a line
+than a short one. Cleanup
 runs in tokens before spans are emitted: semantic cleanup favors readable
 boundaries and common overlaps; efficiency cleanup removes short equalities
 according to `edit_cost`. Each pass over the script is linear: where the

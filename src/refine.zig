@@ -36,6 +36,10 @@ pub const Tokens = enum {
 
 pub const RefineOptions = struct {
     tokens: Tokens = .words,
+    /// `.histogram` hands what is left of a large change to `.myers` once it
+    /// has read the change's tokens a fixed number of times over: it splits
+    /// a change of many lines that each keep a little one line at a time,
+    /// and would read the rest again for each.
     algorithm: Algorithm = .histogram,
     /// Tokens are equal when their comparison forms are.
     compare: Compare = .{},
@@ -62,6 +66,12 @@ pub const RefineOptions = struct {
     /// returns a result.
     io: ?std.Io = null,
 };
+
+/// Tokens histogram's regions read of any change before Myers takes the rest:
+/// a change of a thousand tokens a side is histogram's to the end.
+const histogram_reads: u64 = 1 << 20;
+/// And for each token of the change.
+const histogram_reads_per_token: u64 = 32;
 
 /// Bytes `start .. start + len` of a side's text, changed or not.
 // docs/design.md#numeric-boundaries; bounded token/line ends produce compact byte-only span views for iteration.
@@ -225,6 +235,7 @@ pub fn refine(in: Input) Error!Refined {
         .max_work = .fromRaw(0),
         .classes = interner.classes().raw(),
         .indent_heuristic = false,
+        .histogram_reads = histogram_reads + histogram_reads_per_token * b.ids.items.len,
         .stop = in.options.stop,
         .io = in.options.io,
     }, &b.changes);

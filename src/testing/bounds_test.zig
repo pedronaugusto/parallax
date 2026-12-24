@@ -183,6 +183,33 @@ test "mergeAlloc allocates its text once, at its length" {
     }
 }
 
+test "refining a change whose lines each keep a little reads its tokens a fixed number of times" {
+    const gpa = std.testing.allocator;
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    for ([_]usize{ 2000, 4000 }) |rows| {
+        var old: std.ArrayList(u8) = .empty;
+        defer old.deinit(gpa);
+        var new: std.ArrayList(u8) = .empty;
+        defer new.deinit(gpa);
+        // Every row keeps its key and changes its value.
+        for (0..rows) |i| {
+            try old.print(gpa, "k{d},a{d}\n", .{ i, i });
+            try new.print(gpa, "k{d},b{d}\n", .{ i, i });
+        }
+        const diff = try d.lines(old.items, new.items, .{});
+        try expect.equal(@as(usize, 1), diff.changes.len);
+        const r = try d.refine(diff, diff.changes[0], .{});
+        // A key and its comma, the value, the newline.
+        for ([_][]const parallax.Span{ r.old, r.new }) |spans| {
+            try expect.equal(3 * rows, spans.len);
+            for (spans, 0..) |span, i| try expect.equal(i % 3 == 1, span.changed);
+        }
+        const tokens = 2 * 4 * rows;
+        try std.testing.expect(d.scratch.histogram.reads < 128 * tokens);
+    }
+}
+
 /// Finds no heading, counting the lines it is asked about.
 const NoHeading = struct {
     asked: *usize,

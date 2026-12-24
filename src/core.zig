@@ -47,6 +47,9 @@ pub const Run = struct {
     max_work: KernelWork,
     classes: u32,
     indent_heuristic: bool,
+    /// What histogram's regions may read before Myers takes the rest. Git
+    /// has no such bound, so a diff that is to be git's leaves it.
+    histogram_reads: u64 = std.math.maxInt(u64),
     stop: ?*const Stop = null,
     io: ?std.Io = null,
 };
@@ -81,7 +84,7 @@ pub fn diff(
 
     switch (run.algorithm) {
         .myers => try myers.whole(&c, a, b, fa, fb),
-        .histogram => try histogram.diff(&c, &bufs.histogram, a, b, fa, fb),
+        .histogram => try histogram.diff(&c, &bufs.histogram, a, b, fa, fb, run.histogram_reads),
         .patience => try patience.diff(Anchor(Source), .{ .source = source }, &c, &bufs.patience, a, b, fa, fb),
     }
 

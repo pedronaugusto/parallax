@@ -217,6 +217,9 @@ break is found. The token ids are diffed and slid, and come back as byte spans,
 changed or not, that cover the change's lines and never cross a line end. A
 change with an empty side is one changed span per line. Tokens compare under the
 options' `Compare`, so case and whitespace can be overlooked inside a line too.
+The tokens are diffed by histogram unless `algorithm` says otherwise; in a change of
+many thousands of tokens Myers takes over once histogram has read them a fixed number
+of times.
 
 `RefineOptions.cleanup` runs the reference's cleanups over the token script
 first, measured in tokens. `.semantic` is for a reader: an equality no longer

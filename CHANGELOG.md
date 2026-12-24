@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `Differ` whose histogram diff failed with `error.OutOfMemory` can be used again: the next call gives the script a fresh one gives.
 - Splitting lines or tokens into classes takes time linear in the input whatever the lines are: a table whose lines share hash values hashes them again under a key taken from the texts. Results do not change.
 - `RefineOptions.cleanup` takes time linear in the token script for each of its passes, and gives what it gave. `RefineOptions.stop` and `.io` are read before each pass: a raised flag leaves the token diff's script as it is, a canceled task ends the call with `error.Canceled`.
+- `Differ.refine` with `Algorithm.histogram`, its default, no longer takes time quadratic in a long change whose lines each keep a little: past a fixed number of reads of the change's tokens, `Algorithm.myers` does what is left. Changes under a thousand tokens a side give the spans they gave.
 - Narrowing and joining a merge's conflicts takes time linear in their number.
 - `Options.max_work` caps histogram and patience too: each region they take up is a work unit, beside each Myers sweep.
 - At `Level.minimal` the same change on both sides is a conflict where the two sides are the same whole text or sequence, as it is elsewhere.

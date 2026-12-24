@@ -30,12 +30,17 @@ pub const Buffers = struct {
     stamp: std.ArrayList(u32) = .empty,
     generation: u32 = 0,
     stack: std.ArrayList(Region) = .empty,
+    /// Lines read by the regions of the last diff, each reading all of its own.
+    reads: u64 = 0,
 };
 
 /// A region still to diff: one-based lines, as `histogram_diff` takes them.
 pub const Region = struct { line1: u64, count1: u64, line2: u64, count2: u64 };
 
-pub fn diff(c: *myers.Context, h: *Buffers, a: []const u32, b: []const u32, fa: Flags, fb: Flags) myers.Error!void {
+/// Once the regions have read `max_reads` lines, those left are diffed by
+/// Myers. A split takes one run out of a region, so many runs of one length
+/// come out one at a time, and what is left is read again for each.
+pub fn diff(c: *myers.Context, h: *Buffers, a: []const u32, b: []const u32, fa: Flags, fb: Flags, max_reads: u64) myers.Error!void {
     const gpa = c.gpa;
     const old = h.stamp.items.len;
     if (old < c.classes) {
@@ -45,7 +50,8 @@ pub fn diff(c: *myers.Context, h: *Buffers, a: []const u32, b: []const u32, fa: 
         try fit.resize(gpa, &h.stamp, c.classes);
         @memset(h.stamp.items[old..], 0);
     }
-    var s: State = .{ .c = c, .h = h, .a = a, .b = b, .fa = fa, .fb = fb };
+    var s: State = .{ .c = c, .h = h, .a = a, .b = b, .fa = fa, .fb = fb, .max_reads = max_reads };
+    h.reads = 0;
     h.stack.clearRetainingCapacity();
     try h.stack.append(gpa, .{ .line1 = 1, .count1 = a.len, .line2 = 1, .count2 = b.len });
     while (h.stack.pop()) |r| {
@@ -68,6 +74,7 @@ const State = struct {
     b: []const u32,
     fa: Flags,
     fb: Flags,
+    max_reads: u64,
 
     /// A common run, as one-based inclusive line numbers. All zeros is none.
     const Lcs = struct { begin1: u64 = 0, end1: u64 = 0, begin2: u64 = 0, end2: u64 = 0 };
@@ -84,12 +91,12 @@ const State = struct {
         if (r.count1 == 0 and r.count2 == 0) return;
         if (r.count1 == 0) return s.markB(r.line2, r.count2);
         if (r.count2 == 0) return s.markA(r.line1, r.count1);
+        if (s.h.reads >= s.max_reads) return s.byMyers(r);
         s.c.regions += 1;
+        s.h.reads += r.count1 + r.count2;
 
         var lcs: Lcs = .{};
-        if (try s.findLcs(&lcs, r.line1, r.count1, r.line2, r.count2)) {
-            return fallBack(s.c, s.a, s.fa, r.line1 - 1, r.count1, s.b, s.fb, r.line2 - 1, r.count2);
-        }
+        if (try s.findLcs(&lcs, r.line1, r.count1, r.line2, r.count2)) return s.byMyers(r);
         if (lcs.begin1 == 0 and lcs.begin2 == 0) {
             s.markA(r.line1, r.count1);
             s.markB(r.line2, r.count2);
@@ -101,6 +108,10 @@ const State = struct {
         // first, as git's recursion does it.
         try s.h.stack.append(s.c.gpa, .{ .line1 = lcs.end1 + 1, .count1 = end1 - lcs.end1, .line2 = lcs.end2 + 1, .count2 = end2 - lcs.end2 });
         try s.h.stack.append(s.c.gpa, .{ .line1 = r.line1, .count1 = lcs.begin1 - r.line1, .line2 = r.line2, .count2 = lcs.begin2 - r.line2 });
+    }
+
+    fn byMyers(s: *State, r: Region) myers.Error!void {
+        return fallBack(s.c, s.a, s.fa, r.line1 - 1, r.count1, s.b, s.fb, r.line2 - 1, r.count2);
     }
 
     fn recordCount(s: *const State, id: u32, gen: u32) ?u32 {
