@@ -1,6 +1,6 @@
 # parallax
 
-Work in progress; the release validation is still pending.
+Work in progress.
 
 parallax is a line diff and a three-way line merge in Zig. Its output is git's,
 byte for byte: the same edit scripts under Myers, minimal, patience, anchored and
@@ -138,9 +138,9 @@ them; each line is hashed once while it is scanned, the comparison form under th
 whitespace flags streamed into the hash with no copy, and bytes are compared only
 when two hashes meet. Lines that crowd the table, many sharing one hash, are
 hashed again under a key taken from the texts themselves, so interning is linear
-in any input. The algorithms then work on ids alone: arrays indexed by
-id, with a generation stamp, replace every hash map, and the counts the prune
-step needs cost the size of the region, not of the file.
+in any input. The algorithms then work on ids alone: arrays indexed by id
+replace every hash map, and making one ready for a region costs the size of the
+region, not of the file.
 
 Myers has git's shape: the common ends trimmed, lines with no counterpart and
 lines too common to matter set aside, the linear-space middle-snake split, and
@@ -152,8 +152,9 @@ Every recursion in git is an explicit work stack here, taken in the same order,
 so stack use is constant: the deep inputs diff on a 64 KiB stack.
 
 `Options.max_work = .fromRaw(n)` caps the work a diff may do, in Myers sweeps and
-histogram or patience regions; past it the rest is described as one deletion and one insertion. The cap is a count, not a clock,
-so the answer is the same on every machine. `Options.stop` is the flag a caller
+histogram or patience regions; past it each stretch left is described as one
+deletion and one insertion. The cap is a count, not a clock, so the answer is the
+same on every machine. `Options.stop` is the flag a caller
 raises instead, from any thread, when it no longer wants the answer: it is read
 once per sweep and once per region, and from then on the rest is described the
 same way, so the call returns soon with a script that is still correct. Merges
@@ -221,8 +222,8 @@ The tokens are diffed by histogram unless `algorithm` says otherwise; in a chang
 many thousands of tokens Myers takes over once histogram has read them a fixed number
 of times.
 
-`RefineOptions.cleanup` runs the reference's cleanups over the token script
-first, measured in tokens. `.semantic` is for a reader: an equality no longer
+`RefineOptions.cleanup` runs one of two cleanups over the token script first,
+measured in tokens. `.semantic` is for a reader: an equality no longer
 than the edits on both sides of it goes, each edit between two equalities slides
 to the best word or line boundary, and what a deletion ends with and the
 insertion after it starts with becomes an equality. `.efficiency` is for a
@@ -254,13 +255,15 @@ looked for at its stated line plus the offset the hunks before it found, then
 at the nearest line it matches at, the later of two as near, within `max_offset`;
 failing that, again with up to `fuzz` context lines ignored at each end. A search
 takes time linear in the base's lines and the hunk's, and `io` is asked before
-each whether the calling task is canceled. A hunk
-with less context at its start than at its end only applies at the start of the
-file, and the other way round at the end. Context lines are taken from the base,
+each whether the calling task is canceled. A hunk stated at the first line with
+less context at its start than at its end only applies there, and one with less at
+its end only at the end of the file, until the fuzz makes up the difference.
+Context lines are taken from the base,
 never from the patch, so ignored context is kept. `reverse` applies the patch
 backwards. Each hunk reports where in the base it applied, its offset and the fuzz it
-took, or that it was rejected; lines a hunk adds past the base's end go to its end; `rejects = .skip` goes on past a rejected hunk, as GNU
-patch does, and `.fail` stops at it. With `reversed_hint`, a first hunk that
+took, or that it was rejected; lines a hunk adds past the base's end go to its end.
+`rejects = .skip` goes on past a rejected hunk, as GNU patch does, and `.fail` stops
+at it. With `reversed_hint`, a first hunk that
 does not apply is looked for the other way round too, and the hint says whether
 it was found there: GNU patch's "Reversed (or previously applied) patch
 detected!". The patch still applies as given; applying it again with `reverse`
@@ -300,7 +303,7 @@ marker alone on its line, which `write` writes for an empty label.
 | `differ.merge(base, ours, theirs, options)` | The three-way merge, as regions |
 | `differ.mergeSequences(base, ours, theirs, options, context)` | The three-way merge of id sequences below `options.classes` |
 | `differ.refine(diff, change, options)` | The changed and unchanged spans inside one change |
-| `Interner(T, Context)` | Dense ids for any type: `intern`, `internSlice`, `classes`, `get`, `clear` |
+| `Interner(T, Context)` | Dense ids for any type: `intern`, `internSlice`, `classes`, `get`, `rehash`, `clear` |
 | `diffLines(gpa, old, new, options)` | A one-shot diff that owns its memory |
 | `diff.stat()`, `diff.ratio()` | Lines added and removed; the matched share of both sides |
 | `diff.ops()`, `diff.hunks(options)` | The script as steps, and as hunks (`next(context)`); neither allocates |
@@ -314,10 +317,11 @@ marker alone on its line, which `write` writes for an empty label.
 | `patch.scanHunk(text, options)` | One hunk checked and measured in place, in either dialect |
 | `patch.HunkLines` | The lines of a scanned hunk, one at a time, allocating nothing |
 
-Every input is under 4 GiB, and the inputs of one call hold fewer than 2^32 lines
-between them; anything larger is `error.InputTooLarge`. Past that, a diff, merge
-or refinement fails only with `error.OutOfMemory`; `patch.parse` and `patch.apply`
-have errors of their own, named in their error sets.
+Every text given to a diff or a merge, and the base given to `patch.apply`, is under
+4 GiB, and the texts of one call hold fewer than 2^32 lines between them; anything
+larger is `error.InputTooLarge`. Past that, a diff, merge or refinement fails only
+with `error.OutOfMemory`, or with `error.Canceled` when it was given an `io`;
+`patch.parse` and `patch.apply` have errors of their own, named in their error sets.
 
 There is one module, `parallax`, and its concerns are namespaces of it:
 `parallax.diff`, `parallax.merge`, `parallax.patch`, `parallax.interner`,
@@ -329,8 +333,10 @@ only `parallax.patch` compiles only what the patch code reaches.
 `Work` and `Bytes` distinguish counts in public options and scratch retention.
 Use `fromRaw` when importing a raw value, and `raw()` only at an explicit
 representation boundary. `Differ.shrink(.fromRaw(n))` retains scratch up to
-n bytes before releasing it all. Production computation depends on aegis/std;
-preflight and shakedown are dev dependencies through [bay](https://github.com/pedronaugusto/bay), which a project that depends on parallax never sees.
+n bytes before releasing it all. The library depends on aegis and std; preflight,
+shakedown and reactor are development's, through
+[bay](https://github.com/pedronaugusto/bay), and a project that depends on parallax
+never sees them.
 
 ## Scope
 
@@ -346,9 +352,9 @@ preflight and shakedown are dev dependencies through [bay](https://github.com/pe
 
 ## Platforms
 
-Every target Zig supports, wasm32-freestanding included. parallax uses only
-`std.mem`, `std.hash`, `std.crypto`'s hashes, `std.Io.Writer` and an `Allocator`. Nothing is serialised,
-so byte order never matters; the byte scans that use vectors have a scalar twin,
+Every target Zig supports, wasm32-freestanding included. parallax only computes, over
+an `Allocator` and a `std.Io.Writer` the caller gives. Nothing is serialised, so byte
+order never matters; the byte scans that use vectors have a scalar twin,
 and a test holds the two to the same answer.
 
 ## Built with
@@ -360,7 +366,7 @@ is built from.
 
 `bay test` runs the suite and the usage example. git's own output is the
 reference: a corpus captured once from git 2.55 and committed as data
-(`testdata/git-2.55/`, under 2 MB) holds edit scripts for 600 pairs under every
+(`testdata/git-2.55/`, 2.4 MB) holds edit scripts for 600 pairs under every
 algorithm, 1,483 unified bodies across context, inter-hunk context, headings, the
 whitespace flags, `--ignore-blank-lines` and `-I`, and 3,015 merges in every style,
 algorithm, label, marker size and resolution, with `merge-tree`'s blobs for the
@@ -377,7 +383,7 @@ hunk. A reference implementation of the cleanups (version 20241021) is their
 reference: its diffs of 609 text pairs, cleaned up by parallax's passes, must come out as its own
 semantic and efficiency cleanups leave them.
 
-Properties run through shakedown on 23,400 seeded cases in every `bay test`,
+Properties run through shakedown on over 26,000 seeded cases in every `bay test`,
 with failures shrunk and printed as replayable tapes. Select a property with
 `-Dtest-filter` and set `SHAKEDOWN_TAPE` to replay it, or `SHAKEDOWN_SEED` to
 choose another seed. The same properties run under the fuzzer
@@ -400,9 +406,9 @@ stack.
 `bay bench` builds the programs into `zig-out/bench` and times parallax's
 own workloads in ReleaseFast: large files with few and many edits, the
 adversarial shapes, many small diffs through one workspace with their latency and
-allocations, the whitespace flags, merges with many conflicts, each beside the
-code parallax replaces, the refinement of every replaced line, and patches parsed
-and applied as they are, shifted and with their context changed. `bay
+allocations, the whitespace flags, merges with many conflicts, the refinement of
+every replaced line, patches parsed and applied as they are, shifted and with their
+context changed, and hunks widened to whole functions. `bay
 bench-corpus -- --repo <git repository> --out <directory>` collects the
 changed files of a range of real history (Linux v6.11..v6.12 unless `--range`
 says otherwise) into a directory outside this repository, checked against

@@ -2,13 +2,12 @@
 
 parallax computes line and sequence differences, three-way merges, inline
 refinement and unified-patch parsing and application. Production code depends
-on published aegis and std. Computation takes borrowed input and never waits on an Io or calls
-an OS; writers use the caller's `std.Io.Writer`. Binary classification,
+on aegis and std. Computation takes borrowed input and never waits on an Io or
+calls an OS; writers use the caller's `std.Io.Writer`. Binary classification,
 filesystem operations, syntax trees and application policy belong to callers.
 
 This describes the implementation in this repository. Change it with the code
-whenever an owner, invariant or decision changes. Development and validation
-continue; this document does not declare a release or a performance target met.
+whenever an owner, invariant or decision changes.
 
 ## Layers and owners
 
@@ -18,7 +17,7 @@ The public facade exports supported types without becoming their state owner.
 
 | Layer | Files and responsibility |
 |---|---|
-| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `keyed.zig` owns the keyed hash a crowded table turns to; `lines.zig` owns borrowed line views and splitting; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping. |
+| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `keyed.zig` owns the keyed hash a crowded table turns to; `lines.zig` owns borrowed line views and splitting; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping; `stop.zig` owns the caller's stop flag. |
 | Changes | `change.zig` builds ordered replacement runs from the two flag sets. |
 | Line table | `table.zig` assigns dense ids to equal line forms across all inputs. |
 | Myers | `myers.zig` owns pruning, the middle-snake search, work accounting and its explicit box stack. |
@@ -34,13 +33,15 @@ The public facade exports supported types without becoming their state owner.
 | Unified writer | `unified.zig` renders hunks. |
 | Diff facade | `diff.zig` exports diff/refinement and workspace merge types and owns the one-shot diff convenience owner. |
 | Patch types | `patch/types.zig` owns parsed patch records, options, diagnostics and results. |
-| Patch parse and apply | `patch/parse.zig` owns syntax validation and arena-backed records; `patch/apply.zig` owns offset/fuzz search and writes applied text. |
+| Patch hunks | `patch/hunk.zig` owns the grammar of one hunk, checked and measured in place, in both dialects. |
+| Patch parse and apply | `patch/parse.zig` owns a patch's files and arena-backed records; `patch/apply.zig` owns offset/fuzz search and writes applied text. |
 | Merge writer | `merge.zig` renders regions and iterates marked text. |
 | Patches and root facade | `patch.zig` exports patch contracts; `parallax.zig` names the concerns as namespaces and reexports the types most callers want. |
 
 Paths in the table are under [src](../src). Tests and fixture readers are
-separate from the production graph; aegis owns scalar safety types, while shakedown and preflight are lazy test/build
-dependencies, not dependencies of a consumer's computation.
+separate from the production graph. aegis owns scalar safety types. shakedown and
+reactor are the tests' dependencies and preflight is the gate's tool: none is in what
+a consumer builds.
 
 ## Representation and lifetime
 
@@ -126,8 +127,9 @@ callbacks. Minimal and anchored behavior are options on these algorithms, not
 additional public algorithm variants.
 
 `max_work` on line and sequence diffs counts Myers forward/backward sweeps
-and the regions histogram and patience take up, each one unit; zero adds no cap. Remaining work becomes a coarse deletion/insertion when the
-cap is exhausted, preserving a valid script. This bounds search reproducibly
+and the regions histogram and patience take up, each one unit; zero adds no cap.
+Remaining work becomes a coarse deletion/insertion when the cap is exhausted,
+preserving a valid script. This bounds search reproducibly
 without a wall-clock deadline; it is not a count of every scanning or rendering
 operation. A caller-raised atomic `stop` is read at work units and regions and
 also produces a coarse valid answer. Its timing is caller-controlled, so it
@@ -165,8 +167,8 @@ boundaries and common overlaps; efficiency cleanup removes short equalities
 according to `edit_cost`. Each pass over the script is linear: where the
 reference scans back over what it has read, `cleanup.zig` keeps the sums it would
 find beside each equality. `stop` and `io` are read before each pass; a raised
-flag leaves the token diff's script. Spans tile each side's changed lines and never cross
-a line end. Grapheme segmentation and domain tokenizers belong to callers,
+flag leaves the token diff's script. Spans tile each side's changed lines and never
+cross a line end. Grapheme segmentation and domain tokenizers belong to callers,
 which can supply their own interned sequences.
 
 A merge interns all three texts in one table, diffs each side against base and
@@ -239,14 +241,13 @@ parsing, patch application and cleanup. Seeded shakedown properties check script
 application, span/region coverage, round trips and failure handling. Allocation
 failure tests and warm-workspace allocation counts protect ownership; recorded
 work-unit bounds and the 64 KiB deep-stack test protect algorithm behavior.
-CI compiles and smoke-runs the own benchmarks; timings are measured separately
-and never used as correctness thresholds. Architecture records owners and
-invariants here, while benchmark results remain in their dedicated evidence.
+Every local test run smoke-runs the benchmarks and CI compiles them; timings are
+measured separately and never used as correctness thresholds.
 
 ## Numeric boundaries
 
 The public equivalence-class vocabulary is `ClassId` and `ClassCount` from
-published aegis id/units. It is shared across line, token and caller interning,
+aegis id/units. It is shared across line, token and caller interning,
 so equal classes deliberately compare across both inputs; the type separates
 classes from positions, byte offsets and counts, not one interner instance
 from another. Callers still supply one shared interning domain and IDs below
@@ -254,15 +255,16 @@ from another. Callers still supply one shared interning domain and IDs below
 builds check this existing sequence precondition before kernel entry.
 
 `Work` counts Myers sweeps and histogram and patience regions; zero retains the
-unlimited policy. Core extracts the cap once and keeps the validated one-unit
-search loop raw. The internal cap widens in the same domain to u64, preserving
-the original run layout. `Bytes` counts retained storage, and `shrink` compares byte counts. Array capacity converts
-at the storage owner by actual element width. The allocator checks each
-extent before publishing capacity; disjoint live allocations cannot exceed
-the address space. Byte-only accounting therefore retains raw multiplication
-and addition inside this owner, wrapped at its declarations. Patch header
-numbers use checked multiply/add and retain the existing malformed-header
-outcome at u32 overflow. Arena cleanup and borrowed text remain with the parser.
+unlimited policy. Core extracts the cap once and keeps the validated one-unit search
+loop raw. The internal cap widens in the same domain to u64, preserving the original
+run layout. `Bytes` counts retained storage, and `shrink` compares byte counts. Array
+capacity converts at the storage owner by actual element width. The allocator checks
+each extent before publishing capacity; disjoint live allocations cannot exceed the
+address space. Byte-only accounting therefore retains raw multiplication and addition
+inside this owner, wrapped at its declarations. Patch header numbers use checked
+multiply/add, and one past a u32 in GNU patch's reading, or past a u64 in git's, is a
+malformed header. The line a parse reports stops at u32's maximum. Arena cleanup and
+borrowed text remain with the parser.
 
 Raw forms retained at their sites have these reasons:
 
@@ -278,14 +280,11 @@ Raw forms retained at their sites have these reasons:
   patch decimal parsing uses checked arithmetic. Allocated extents and their
   disjoint storage totals cannot overflow the address space; redundant
   arithmetic checks in byte accounting would slow retention without adding
-  protection. Public patch ranges retain
-  their specified u32 textual representation; signed application offsets and
+  protection. Public patch ranges retain their u32 representation; signed application offsets and
   counts are widened to i64 before offset/fuzz arithmetic.
 
 No secrets, shared lock/data owners, OS boundaries or protocol state machines
-exist in the current computation package. This batch uses the
-A3 scalar contracts after their cloak adoption; it introduces no later-wave
-lifecycle/input API or future functionality.
+exist in the package.
 
 ## Build shape
 
@@ -306,15 +305,12 @@ parsing and application depend only on lines, comparison and aegis; diff depends
 on lines, comparison, interning, aegis and the algorithm layers below it. The
 source layer graph in [ci/layers.zig](../ci/layers.zig) places every production
 file and permits no upward edge. `check-consumer` builds a project that depends
-on parallax and fetches only aegis, and proves the namespaces and the root name
+on parallax with aegis alone beside it, and proves the namespaces and the root name
 the same declarations. `check-freestanding` builds the library for
 wasm32-freestanding, a target with no OS.
 
-The package preflight configuration selects glint A004 as a gate for adopted
-IDs, units and checked integers. Its paths include production, test support,
-benchmarks, examples, CI drivers and the build script; no test or benchmark
-exemption applies. The pinned published preflight still executes ziglint, and
-the published glint aegis pack currently rejects gate selections. This
-configuration awaits the G4 runner/admission integration; current validation
-uses the published pack in report mode. The storage-sum site uses the pack
-comment syntax with its design proof rather than an exception ledger.
+[ci/preflight.json](../ci/preflight.json) makes three of glint's rules gates: A004 for
+the adopted IDs, units and checked integers, P003 for a function's length and Z026 for
+a discarded error. They hold over production, tests, benchmarks, examples, the CI
+drivers and the build script. A site that keeps a raw form says why in a comment that
+points to Numeric boundaries above.
