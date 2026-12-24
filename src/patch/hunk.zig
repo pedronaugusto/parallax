@@ -164,9 +164,11 @@ const Scanner = struct {
             const len = lineLength(rest);
             s.read += 1;
             if (rest[len - 1] != '\n') return s.fail(error.HunkLengthMismatch, true, "the patch ends inside a hunk");
-            // The marker a line is followed by takes the line's newline.
+            // The marker a line is followed by takes the line's newline. git's
+            // is read with its line, GNU patch's as a line of its own.
             const marker = if (dialect == .git) gitMarker(rest, len) else 0;
-            const crlf = marker == 0 and len >= 2 and rest[len - 1] == '\n' and rest[len - 2] == '\r';
+            const marked = marker != 0 or (dialect == .gnu and len < rest.len and rest[len] == '\\');
+            const crlf = !marked and len >= 2 and rest[len - 2] == '\r';
             switch (rest[0]) {
                 ' ', '\n', '\t' => {
                     if (rest[0] == '\t' and dialect != .gnu) return s.fail(error.UnexpectedLine, true, "a line in a hunk starts with none of ' ', '-', '+' or '\\'");
@@ -441,9 +443,14 @@ test "a scan says which kinds of line end in CR LF, and a marker takes a line's 
     try std.testing.expect(!s.crlf.removed);
     try std.testing.expect(s.crlf.added);
     // The newline of the last line is the marker's to take, so no CR LF is left.
-    const marked = try scan("@@ -1 +1 @@\n-a\r\n\\ No newline at end of file\n+b\n", .{});
-    try std.testing.expect(!marked.crlf.removed);
-    try std.testing.expect(!marked.crlf.added);
+    for ([_]Dialect{ .git, .gnu }) |dialect| {
+        const removed = try scan("@@ -1 +1 @@\n-a\r\n\\ No newline at end of file\n+b\n", .{ .dialect = dialect });
+        try std.testing.expect(!removed.crlf.removed);
+        try std.testing.expect(!removed.crlf.added);
+        const added = try scan("@@ -1 +1 @@\n-a\r\n+b\r\n\\ No newline at end of file\n", .{ .dialect = dialect });
+        try std.testing.expect(added.crlf.removed);
+        try std.testing.expect(!added.crlf.added);
+    }
     const bare = try scan("@@ -1,2 +1,2 @@\n\n-b\r\n+c\n", .{});
     try std.testing.expect(!bare.crlf.context);
     try std.testing.expect(bare.crlf.removed);
