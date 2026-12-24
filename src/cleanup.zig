@@ -1,5 +1,6 @@
-//! the reference's cleanups, on the script of a token diff, decision for
-//! decision. The semantic cleanup drops an equality no longer than the
+//! The cleanups of a token diff's script, decision for decision those of the
+//! implementation whose output `testdata/cleanup-20241021/` holds, called the
+//! reference here. The semantic cleanup drops an equality no longer than the
 //! edits on both sides of it, slides each edit that sits between two
 //! equalities to the best word or line boundary, and turns the tokens a
 //! deletion ends with and the insertion after it starts with into an
@@ -26,11 +27,10 @@ const Change = @import("change.zig").Change;
 pub const Cleanup = enum {
     /// The script as the diff gives it.
     none,
-    /// the reference semantic cleanup: fewer, longer edits on
-    /// word and line boundaries, for a reader.
+    /// Fewer, longer edits on word and line boundaries, for a reader.
     semantic,
-    /// the reference efficiency cleanup: fewer edits where an
-    /// equality between them is shorter than `edit_cost`, for a machine.
+    /// Fewer edits where an equality between them is shorter than
+    /// `edit_cost`, for a machine.
     efficiency,
 };
 
@@ -427,9 +427,9 @@ const Script = struct {
         return s.goOn();
     }
 
-    /// `the semantic cleanupLossless`: each edit between two equalities
-    /// slides, as far as the tokens allow, to the boundary that scores
-    /// best, ties going right.
+    /// The semantic cleanup's last pass over the runs, which changes no
+    /// edit's length: each edit between two equalities slides, as far as the
+    /// tokens allow, to the boundary that scores best, ties going right.
     fn lossless(s: *Script) void {
         const ops = s.ops.items;
         if (ops.len < 3) return;
@@ -495,8 +495,8 @@ const Script = struct {
         return if (best[0].len == before.len) null else best;
     }
 
-    /// `the semantic cleanupScore`: how good a boundary between `one` and
-    /// `two` is, from 6 (an end) down to 0 (inside a word).
+    /// How good a boundary between `one` and `two` is, as the reference
+    /// scores it, from 6 (an end) down to 0 (inside a word).
     fn score(s: *const Script, one: Op, two: Op) u32 {
         if (one.len == 0 or two.len == 0) return 6;
         const a = s.bytes(one);
@@ -582,8 +582,8 @@ fn commonSuffix(a: []const u32, b: []const u32) u32 {
     return @intCast(i);
 }
 
-/// `diff_commonOverlap`: the longest end of `a` that `b` starts with, found
-/// in one pass over each. `borders` is scratch.
+/// The longest end of `a` that `b` starts with, found in one pass over each.
+/// `borders` is scratch.
 fn commonOverlap(gpa: Allocator, borders: *std.ArrayList(u32), a_whole: []const u32, b_whole: []const u32) Allocator.Error!u32 {
     const n = @min(a_whole.len, b_whole.len);
     if (n == 0) return 0;
@@ -623,7 +623,7 @@ fn isSpace(c: u8) bool {
     };
 }
 
-/// the reference's `^\r?\n\r?\n`.
+/// Whether `b` starts with two line ends: `^\r?\n\r?\n`.
 fn blankLineStart(b: []const u8) bool {
     var i: usize = 0;
     if (i < b.len and b[i] == '\r') i += 1;

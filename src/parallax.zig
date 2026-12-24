@@ -79,7 +79,7 @@ pub const Tokens = diff.Tokens;
 pub const RefineOptions = diff.RefineOptions;
 /// What `Differ.refine` can fail with.
 pub const RefineError = diff.RefineError;
-/// the reference's cleanups, for `RefineOptions.cleanup`.
+/// What refinement does to the token script (`RefineOptions.cleanup`).
 pub const Cleanup = diff.Cleanup;
 /// Bytes of one side, changed or not.
 pub const Span = diff.Span;

@@ -43,12 +43,11 @@ pub const RefineOptions = struct {
     algorithm: Algorithm = .histogram,
     /// Tokens are equal when their comparison forms are.
     compare: Compare = .{},
-    /// the reference's cleanups over the token script, measured in
-    /// tokens.
+    /// What is done to the token script before it becomes spans, measured
+    /// in tokens.
     cleanup: Cleanup = .none,
     /// For `.efficiency`: what one edit costs, in tokens; an equality
-    /// shorter than this between edits goes (the reference's
-    /// `Diff_EditCost`).
+    /// shorter than this between edits goes.
     edit_cost: u32 = 4,
     /// A flag the caller may raise, from another thread, to abandon the
     /// call. It is read once per work unit and once per histogram or

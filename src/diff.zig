@@ -86,7 +86,7 @@ pub const RefineOptions = refine.RefineOptions;
 /// What `Differ.refine` can fail with: memory, or the caller's task
 /// canceled.
 pub const RefineError = refine.Error;
-/// the reference's cleanups, for `RefineOptions.cleanup`.
+/// What refinement does to the token script (`RefineOptions.cleanup`).
 pub const Cleanup = refine.Cleanup;
 /// Bytes of one side, changed or not.
 pub const Span = refine.Span;

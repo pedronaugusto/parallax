@@ -1,8 +1,7 @@
-//! The cleanups against the reference's own, captured once as data
-//! (`testdata/cleanup-20241021/`): its diff of each pair, cleaned
-//! up by parallax's passes over a character script, must come out as
-//! the reference semantic and efficiency cleanups
-//! leave it.
+//! The cleanups against those of a reference implementation, version
+//! 20241021, captured once as data (`testdata/cleanup-20241021/`): its diff
+//! of each pair, cleaned up by parallax's passes over a character script,
+//! must come out as its own semantic and efficiency cleanups leave it.
 
 const std = @import("std");
 const expect = @import("shakedown").expect;
@@ -39,7 +38,7 @@ const Chars = struct {
     }
 };
 
-/// the reference's operations ("=3", "-2", "+4", one a line) as a
+/// The reference's operations ("=3", "-2", "+4", one a line) as a
 /// script.
 fn script(gpa: std.mem.Allocator, out: *std.ArrayList(Change), ops: []const u8) !void {
     out.clearRetainingCapacity();
