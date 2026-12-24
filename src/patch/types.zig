@@ -56,7 +56,7 @@ pub const Patch = struct {
 
 /// Where a parse stopped, and why.
 pub const Diagnostics = struct {
-    /// 1-based line of the patch.
+    /// 1-based line of the patch; 4294967295 for any past it too.
     line: u32 = 0,
     message: []const u8 = "",
 };

@@ -4,7 +4,6 @@
 
 const std = @import("std");
 const expect = @import("shakedown").expect;
-const aegis = @import("aegis");
 const Allocator = std.mem.Allocator;
 const types = @import("types.zig");
 const Line = types.Line;
@@ -17,6 +16,7 @@ const hunk_mod = @import("hunk.zig");
 const Reader = struct {
     text: []const u8,
     at: usize = 0,
+    /// Lines read, for the diagnostics; it stays at the last a `u32` holds.
     number: u32 = 0,
 
     fn peek(r: *const Reader) ?[]const u8 {
@@ -28,7 +28,7 @@ const Reader = struct {
     fn next(r: *Reader) ?[]const u8 {
         const line = r.peek() orelse return null;
         r.at += line.len;
-        r.number += 1;
+        r.number +|= 1;
         return line;
     }
 
@@ -118,7 +118,7 @@ const Parser = struct {
         const rest = p.reader.text[p.reader.at..];
         var diagnostics: types.Diagnostics = .{};
         const scanned = hunk_mod.scan(rest, .{ .dialect = .gnu, .diagnostics = &diagnostics }) catch |err| {
-            p.reader.number += diagnostics.line;
+            p.reader.number +|= diagnostics.line;
             return p.fail(switch (err) {
                 error.HunkWithoutChange => unreachable, // unreachable: only the git reading refuses a hunk for changing nothing
                 error.InvalidHunkHeader, error.HunkLengthMismatch, error.UnexpectedLine => |e| e,
@@ -137,7 +137,7 @@ const Parser = struct {
         while (it.next()) |line| try lines.append(p.arena, line);
         h.lines = try lines.toOwnedSlice(p.arena);
         p.reader.at += scanned.consumed;
-        p.reader.number += aegis.int.cast(u32, scanned.lines) catch return p.fail(error.HunkLengthMismatch, "a hunk too long to number its lines");
+        p.reader.number +|= std.math.lossyCast(u32, scanned.lines);
         return h;
     }
 };
@@ -218,4 +218,20 @@ test "a malformed hunk says what and where" {
     // The last line is cut, or has lost its newline.
     try expect.failure(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b", .{ .diagnostics = &diagnostics }));
     try expect.equal(@as(u32, 5), diagnostics.line);
+}
+
+test "a line past the last a u32 numbers is reported as that one" {
+    const last = std.math.maxInt(u32);
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    // Two lines short: the names are the last two with numbers of their own.
+    for ([_]struct { []const u8, types.ParseError }{
+        .{ "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n@@ -x\n", error.InvalidHunkHeader },
+        .{ "--- a\n+++ b\nx\n@@ -1 +1 @@\n*a\n", error.UnexpectedLine },
+    }) |case| {
+        var diagnostics: types.Diagnostics = .{};
+        var p: Parser = .{ .arena = arena.allocator(), .reader = .{ .text = case[0], .number = last - 2 }, .diagnostics = &diagnostics };
+        try expect.failure(case[1], p.run());
+        try expect.equal(@as(u32, last), diagnostics.line);
+    }
 }

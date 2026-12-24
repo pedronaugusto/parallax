@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `patch.parse` reads a patch of 2^32 lines or more, where its count of them overflowed; `patch.Diagnostics.line` stops at 4294967295.
 - `patch.Line.no_newline` is true only for a line a `\ No newline at end of file` marker follows.
 - `patch.HunkScan.crlf` leaves out a line a marker follows under `patch.Dialect.gnu` too.
 - A `Differ` whose histogram diff failed with `error.OutOfMemory` can be used again: the next call gives the script a fresh one gives.
