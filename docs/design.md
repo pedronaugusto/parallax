@@ -203,13 +203,16 @@ The grammar of one hunk, `patch/hunk.zig`, is the owner of every hunk read here 
 of any a caller reads with `scanHunk` and `HunkLines`: the header's ranges, the
 lines the counts bound, and the markers. A scan walks the hunk once, allocating
 nothing, and measures it; the lines are read back on demand, so a caller that keeps
-a large patch's text pays nothing per line. Two dialects share it. GNU patch's is
+a large patch's text pays nothing per line. Two dialects share it. Both refuse a
+text that ends inside a hunk's line: a lost newline and a lost half of the line look
+the same, and only a marker says a line has no newline. GNU patch goes on past one
+with a warning, which a parse has no way to give. GNU patch's reading is otherwise
 lenient where mail and editors damage a patch (a line led by a tab or a newline is
 context, any `\` line marks the line before it, a hunk may be context alone). git's
-is `git apply`'s rule for rule: every line of a hunk ends in a newline, the counts
-decide where it ends, a marker is the one line right after a line, a hunk that
-changes nothing is refused, and `recount` takes the counts from the lines. The
-two differ at those points only; the ranges, counts and markers are read once.
+is `git apply`'s rule for rule: the counts decide where a hunk ends, a marker is the
+one line right after a line, a hunk that changes nothing is refused, and `recount`
+takes the counts from the lines. The two differ at those points only; the ranges,
+counts and markers are read once.
 
 Application owns temporary line/hash/search storage and streams to the caller's
 writer. Hunks apply in order without overlap. Search starts at the stated line

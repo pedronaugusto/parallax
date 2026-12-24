@@ -3,14 +3,15 @@
 //! allocating, and `HunkLines` reads its lines back, so a caller that keeps
 //! the patch text pays nothing per line. `parse` is built on both.
 //!
-//! Two dialects read the same shape. `.gnu` is GNU patch's: a line that
-//! begins with a tab or a newline is a context line whose space was lost,
-//! any `\` line after a line marks it as the last one without a newline, and
-//! a hunk may hold nothing but context. `.git` is `git apply`'s, rule for
-//! rule: every line of a hunk ends in a newline, the counts decide where it
-//! ends, a hunk with no change is refused (unless the counts are taken from
-//! its lines), a `\ No newline at end of file` marker is the one line right
-//! after a line, and anything else is refused.
+//! Two dialects read the same shape. In both every line of a hunk ends in a
+//! newline: a text that ends inside one was cut, and nothing says how much of
+//! the line is gone. `.gnu` is otherwise GNU patch's: a line that begins with
+//! a tab or a newline is a context line whose space was lost, any `\` line
+//! after a line marks it as the last one without a newline, and a hunk may
+//! hold nothing but context. `.git` is `git apply`'s, rule for rule: the
+//! counts decide where a hunk ends, a hunk with no change is refused (unless
+//! the counts are taken from its lines), a `\ No newline at end of file`
+//! marker is the one line right after a line, and anything else is refused.
 
 const std = @import("std");
 const expect = @import("shakedown").expect;
@@ -162,7 +163,7 @@ const Scanner = struct {
             if (rest.len == 0) return s.fail(error.HunkLengthMismatch, false, "the patch ends inside a hunk");
             const len = lineLength(rest);
             s.read += 1;
-            if (dialect == .git and rest[len - 1] != '\n') return s.fail(error.HunkLengthMismatch, true, "the patch ends inside a hunk");
+            if (rest[len - 1] != '\n') return s.fail(error.HunkLengthMismatch, true, "the patch ends inside a hunk");
             // The marker a line is followed by takes the line's newline.
             const marker = if (dialect == .git) gitMarker(rest, len) else 0;
             const crlf = marker == 0 and len >= 2 and rest[len - 1] == '\n' and rest[len - 2] == '\r';
@@ -333,7 +334,7 @@ pub const HunkLines = struct {
             if (marked and text.len != 0 and text[text.len - 1] == '\n') text = text[0 .. text.len - 1];
             it.body = it.body[taken..];
             it.read += 1;
-            return .{ .kind = kind, .text = text, .no_newline = text.len == 0 or text[text.len - 1] != '\n' };
+            return .{ .kind = kind, .text = text, .no_newline = marked };
         }
     }
 };
@@ -399,6 +400,27 @@ test "a no-newline marker is one line after a line, and the hunk takes it" {
     // Git reads a short marker as no marker, and then as a line it refuses.
     try expect.failure(error.UnexpectedLine, scan("@@ -1 +1 @@\n-a\n\\ No\n+b\n", .{}));
     _ = try scan("@@ -1 +1 @@\n-a\n\\ No\n+b\n", .{ .dialect = .gnu });
+}
+
+test "a text that ends inside a line is refused in both readings, and only a marker takes a line's newline" {
+    inline for (.{ Dialect.gnu, Dialect.git }) |dialect| {
+        var d: types.Diagnostics = .{};
+        for ([_][]const u8{ "@@ -1 +1 @@\n-a\n+b", "@@ -1,2 +1,2 @@\n-a\n+b\n c", "@@ -0,0 +1 @@\n+" }, [_]u32{ 3, 4, 2 }) |text, line| {
+            try expect.failure(error.HunkLengthMismatch, scan(text, .{ .dialect = dialect, .diagnostics = &d }));
+            try expect.equal(line, d.line);
+        }
+        // The marker's own newline says nothing of the line's.
+        const text = "@@ -1 +1 @@\n-a\n+b\n\\ No newline at end of file";
+        const s = try scan(text, .{ .dialect = dialect });
+        try expect.equal(text.len, s.consumed);
+        var it: HunkLines = .init(text["@@ -1 +1 @@\n".len..], dialect);
+        const removed = it.next().?;
+        try std.testing.expectEqualStrings("a\n", removed.text);
+        try std.testing.expect(!removed.no_newline);
+        const added = it.next().?;
+        try std.testing.expectEqualStrings("b", added.text);
+        try std.testing.expect(added.no_newline);
+    }
 }
 
 test "the failing line is the one refused, or the one that never came" {

@@ -215,4 +215,7 @@ test "a malformed hunk says what and where" {
     try expect.equal(@as(u32, 3), diagnostics.line);
     try expect.failure(error.UnexpectedLine, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n*a\n", .{ .diagnostics = &diagnostics }));
     try expect.failure(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n-b\n", .{}));
+    // The last line is cut, or has lost its newline.
+    try expect.failure(error.HunkLengthMismatch, parse(std.testing.allocator, "--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b", .{ .diagnostics = &diagnostics }));
+    try expect.equal(@as(u32, 5), diagnostics.line);
 }

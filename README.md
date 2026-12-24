@@ -235,8 +235,9 @@ file's `---` are its header, kept verbatim (`diff --git`, `index`, `rename from`
 and the like are the caller's to read); a section with a git header and no `---`,
 such as a mode change, is a file with no names and no hunks. A hunk must hold the
 lines its header counts, or the parse stops with `error.HunkLengthMismatch` and
-`Diagnostics` says on which line. `\ No newline at end of file` marks the line
-before it; a carriage return stays in a line's text.
+`Diagnostics` says on which line; a text that ends inside a hunk's line was cut, and
+stops it too. `\ No newline at end of file` marks the line before it; a carriage
+return stays in a line's text.
 
 A caller that keeps the patch text and reads its own file headers, as `git apply`
 does, takes the hunks alone. `patch.scanHunk` checks the hunk at the start of a text

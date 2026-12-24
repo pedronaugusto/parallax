@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `HunkResult.applied.offset` is an `i64`: a hunk stated at any line a header can name reports how far it moved.
 - `patch.ApplyError` gains `Canceled`, returned only when `ApplyOptions.io` is given.
+- `patch.parse`, and `patch.scanHunk` under `patch.Dialect.gnu`, refuse a text that ends inside a hunk's line with `error.HunkLengthMismatch`, as `patch.Dialect.git` did. Such a line was read as one with no newline, and a patch cut short was applied with half a line. Give a text whose last newline was trimmed its newline back before parsing it.
 
 ### Added
 
@@ -19,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `patch.Line.no_newline` is true only for a line a `\ No newline at end of file` marker follows.
 - A `Differ` whose histogram diff failed with `error.OutOfMemory` can be used again: the next call gives the script a fresh one gives.
 - Splitting lines or tokens into classes takes time linear in the input whatever the lines are: a table whose lines share hash values hashes them again under a key taken from the texts. Results do not change.
 - `RefineOptions.cleanup` takes time linear in the token script for each of its passes, and gives what it gave. `RefineOptions.stop` and `.io` are read before each pass: a raised flag leaves the token diff's script as it is, a canceled task ends the call with `error.Canceled`.

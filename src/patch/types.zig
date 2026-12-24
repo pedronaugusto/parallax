@@ -69,7 +69,8 @@ pub const ParseOptions = struct {
 pub const ScanError = error{
     /// The `@@` line is none.
     InvalidHunkHeader,
-    /// The lines are more or fewer than the counts say, or the text ends first.
+    /// The lines are more or fewer than the counts say, or the text ends
+    /// first, before a line or inside one.
     HunkLengthMismatch,
     /// A line begins with what no hunk line begins with.
     UnexpectedLine,
