@@ -7,22 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.4.2] - 2026-12-22
-
-### Changed
-
-- A merge hashes the base's lines and, of each side, only those between its first and last difference from the base.
-- `patch.apply` writes the base's lines between two edits in one `writeAll`.
-- `patch.apply` hashes the base's lines, and holds a hash for each, only once a hunk is not at its stated line.
-- A Myers diff that only adds, or only removes, one block of lines or ids costs a scan of the common ends, and no
-  counts or search memory.
-- A merge where one side is the base interns and diffs nothing, for lines and for sequences. Lines merged under a
-  comparison that ignores something still diff ours where theirs is the base. With nothing to abandon, a canceled
-  task's call returns its result.
-- Whole-function hunks (`function_context`) ask `heading` about each line once on the way to a hunk's end, however
-  many changes the function holds.
-- `merge.mergeAlloc` allocates the merged text once, at its length.
-- Development on shakedown 0.8.2.
 ### Breaking
 
 - `HunkResult.applied.offset` is an `i64`: a hunk stated at any line a header can name reports how far it moved.
@@ -45,6 +29,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `HunkResult.applied.at` is never past the end of the base, and lines a hunk adds past the end take no more time than lines added at it.
 - `patch.apply` looks for a hunk in time linear in the base's lines and the hunk's, whatever line the hunk states.
 - `ApplyOptions.max_offset` holds for a hunk stated before the end of the previous hunk too, and such a hunk is only looked for after that end.
+
+## [0.4.2] - 2026-12-22
+
+### Changed
+
+- A merge hashes the base's lines and, of each side, only those between its first and last difference from the base.
+- `patch.apply` writes the base's lines between two edits in one `writeAll`.
+- `patch.apply` hashes the base's lines, and holds a hash for each, only once a hunk is not at its stated line.
+- A Myers diff that only adds, or only removes, one block of lines or ids costs a scan of the common ends, and no
+  counts or search memory.
+- A merge where one side is the base interns and diffs nothing, for lines and for sequences. Lines merged under a
+  comparison that ignores something still diff ours where theirs is the base. With nothing to abandon, a canceled
+  task's call returns its result.
+- Whole-function hunks (`function_context`) ask `heading` about each line once on the way to a hunk's end, however
+  many changes the function holds.
+- `merge.mergeAlloc` allocates the merged text once, at its length.
+- Development on shakedown 0.8.2.
 
 ## [0.4.1] - 2026-12-20
 
