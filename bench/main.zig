@@ -1,5 +1,6 @@
-//! parallax's own workloads, timed: `zig build bench [-- --smoke] [-- --json]
-//! [-- --runs N] [-- --only W1,W5] [-- --corpus DIR]`.
+//! parallax's own workloads, timed: `bay bench` builds and runs them all, and
+//! `zig-out/bench/bench [--smoke] [--json] [--runs N] [--only W1,W5]
+//! [--corpus DIR]` those asked for.
 //!
 //! Each workload runs on parallax with one reused `Differ`. Comparisons with
 //! other differs are trials' (`parallax/` there), not this program's.
@@ -9,22 +10,23 @@
 //!   that is never raised and with an io never canceled, for what reading
 //!   each costs;
 //! - W4: every changed file of a real history (`--corpus`, made by
-//!   `zig build bench-corpus`), per-file latency and allocations; W4L: the
+//!   `bay bench-corpus`), per-file latency and allocations; W4L: the
 //!   files of 1 MB and more; W7a: the merges of its merge commits;
 //! - W5: 100k small files through one workspace, p50 and p99 per call, and
 //!   allocations per call;
 //! - W6: W2 at 10% under -w, -b and --ignore-cr-at-eol (CRLF copies);
 //! - W7b: a conflict per ten lines, every style, also over interned ids,
-//!   and its markers read back; W7c: many insertions at the same places.
+//!   and its markers read back; W7c: many insertions at the same places;
 //! - W8: every replace of W2 at 10% refined by words and by characters,
-//!   plain and with each cleanup.
+//!   plain and with each cleanup;
 //! - W9: the W5 pairs written as patches, parsed, and applied to the old side
 //!   as it is, shifted by inserted lines, and with context changed (fuzz 2);
-//!   then applied to the new side with the reversed hint.
+//!   then applied to the new side with the reversed hint;
 //! - W10: a C-shaped file with one function in ten edited, written as a
 //!   unified diff with plain hunks and with whole functions.
 //!
-//! Timings are wall-clock on this machine; CI only compiles this file.
+//! Timings are wall-clock on this machine; CI compiles this file and runs it
+//! with `--smoke` at most.
 const std = @import("std");
 const aegis = @import("aegis");
 const Io = std.Io;
@@ -59,7 +61,7 @@ const Config = struct {
     smoke: bool = false,
     runs: usize = 5,
     only: ?[]const u8 = null,
-    /// A directory `zig build bench-corpus` wrote.
+    /// A directory `bay bench-corpus` wrote.
     corpus: ?[]const u8 = null,
 
     fn wants(c: Config, name: []const u8) bool {
@@ -517,7 +519,7 @@ fn patches(r: Report, gpa: Allocator, config: Config) !void {
     }
 }
 
-/// The corpus `zig build bench-corpus` wrote, read a record at a time.
+/// The corpus `bay bench-corpus` wrote, read a record at a time.
 const Records = struct {
     file: Io.File,
     reader: Io.File.Reader,

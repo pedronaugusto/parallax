@@ -1,4 +1,4 @@
-//! The properties, on seeded inputs, in every `zig build test`.
+//! The properties, on seeded inputs, in every `bay test`.
 
 const std = @import("std");
 const shakedown = @import("shakedown");

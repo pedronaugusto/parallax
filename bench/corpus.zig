@@ -1,4 +1,4 @@
-//! `zig build bench-corpus -- --repo <git repository> --out <directory>
+//! `bay bench-corpus -- --repo <git repository> --out <directory>
 //! [--range A..B] [--write-manifest]`: the real-history corpus for the
 //! benchmarks, made from a git repository by git itself.
 //!

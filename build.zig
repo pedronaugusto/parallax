@@ -46,7 +46,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     const reactor = b.dependency("reactor", .{ .target = target, .optimize = optimize });
     tests.root_module.addImport("reactor", reactor.module("reactor"));
     // The references' output, captured once, as data: git's, GNU patch's
-    // and the reference's.
+    // and the cleanups' reference's.
     for ([_][]const u8{
         "git-2.55/diff",
         "git-2.55/unified",
@@ -149,9 +149,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.getInstallStep().dependOn(&example.step);
 }
 
-/// `b` is the development build.
+/// What the benchmark programs import, in the mode they build in: an
+/// imported module keeps its own mode. `b` is the development build.
 fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
-    // The benchmark harness is shakedown's.
     const p = b.dependency("parallax", .{ .target = target, .optimize = optimize }).builder;
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "parallax", .module = computationModule(b, target, optimize) },

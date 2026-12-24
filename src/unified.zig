@@ -153,7 +153,6 @@ fn emit(context: anytype, w: *Io.Writer, line: UnifiedLine) WriteError(@TypeOf(c
     return writeLine(w, line);
 }
 
-/// `@@ -<old> +<new> @@`.
 /// A hunk's header line, `@@ -old +new @@`, held in place: two ranges of
 /// two 32-bit numbers and their punctuation fit its buffer, so writing it
 /// cannot fail.

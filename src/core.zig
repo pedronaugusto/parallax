@@ -56,7 +56,7 @@ pub const Run = struct {
 
 /// `Source` has `fn anchor(Source, u32) bool` for old lines and
 /// `fn indentOld(Source, u32) i32` and `fn indentNew(Source, u32) i32`.
-/// The script is appended to `out`; the result is the work units spent.
+/// The script is appended to `out`; the result is the Myers sweeps spent.
 pub fn diff(
     comptime Source: type,
     gpa: Allocator,
