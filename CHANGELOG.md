@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
 ### Breaking
 
 - `patch.HunkResult.applied` has its `offset` as an `i64`, where it was an `i32`: a hunk stated at any line a header can name reports how far it moved.
@@ -17,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Interner.rehash` gives every item its slot again after the context's hash has changed; the ids stay.
 - `ApplyOptions.io`: asked before each search for a hunk whether the calling task is canceled.
+
+### Changed
+
+- Pins aegis 0.6.0.
 
 ### Fixed
 
