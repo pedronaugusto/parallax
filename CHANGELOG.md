@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- `HunkResult.applied.offset` is an `i64`: a hunk stated at any line a header can name reports how far it moved.
-- `patch.ApplyError` gains `Canceled`, returned only when `ApplyOptions.io` is given.
+- `patch.HunkResult.applied` has its `offset` as an `i64`, where it was an `i32`: a hunk stated at any line a header can name reports how far it moved.
+- `patch.ApplyError` gains `Canceled`, which `patch.apply` returns only when `ApplyOptions.io` is given. A `switch` that names every error names it too.
 - `patch.parse`, and `patch.scanHunk` under `patch.Dialect.gnu`, refuse a text that ends inside a hunk's line with `error.HunkLengthMismatch`, as `patch.Dialect.git` did. Such a line was read as one with no newline, and a patch cut short was applied with half a line. Give a text whose last newline was trimmed its newline back before parsing it.
 
 ### Added
