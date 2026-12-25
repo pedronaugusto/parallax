@@ -53,12 +53,18 @@ pub const Vocabulary = struct {
     }
 };
 
+/// A number under `n`, drawn as 64 bits on every target: a `usize` would
+/// give a 32-bit target other texts than the ones recorded.
+fn below(r: std.Random, n: u64) usize {
+    return @intCast(r.uintLessThan(u64, n));
+}
+
 /// One line of 5 to 15 words.
 pub fn line(gpa: Allocator, out: *std.ArrayList(u8), v: *const Vocabulary, r: std.Random) Allocator.Error!void {
-    const n = 5 + r.uintLessThan(usize, 11);
+    const n = 5 + below(r, 11);
     for (0..n) |i| {
         if (i != 0) try out.append(gpa, ' ');
-        try out.appendSlice(gpa, v.word(r.uintLessThan(usize, vocabulary_size)));
+        try out.appendSlice(gpa, v.word(below(r, vocabulary_size)));
     }
     try out.append(gpa, '\n');
 }
@@ -209,9 +215,9 @@ pub fn w5(gpa: Allocator, count: usize) Allocator.Error![]Pair {
         gpa.free(out);
     }
     for (out) |*p| {
-        const old = try file(gpa, &v, r, 50 + r.uintLessThan(usize, 451));
+        const old = try file(gpa, &v, r, 50 + below(r, 451));
         errdefer gpa.free(old);
-        p.* = .{ .old = old, .new = try edited(gpa, &v, r, old, 1 + r.uintLessThan(usize, 8), 0) };
+        p.* = .{ .old = old, .new = try edited(gpa, &v, r, old, 1 + below(r, 8), 0) };
         made += 1;
     }
     return out;
@@ -281,9 +287,9 @@ pub fn w10(gpa: Allocator, functions: usize) Allocator.Error!Pair {
             if (f % 3 == 0) try side.print(gpa, "/* {s} */\n", .{v.word(f % vocabulary_size)});
             try side.print(gpa, "static int {s}_{d}(int n)\n{{\n", .{ v.word(f % vocabulary_size), f });
         }
-        const body = 5 + r.uintLessThan(usize, 30);
+        const body = 5 + below(r, 30);
         for (0..body) |b| {
-            const word = v.word(r.uintLessThan(usize, vocabulary_size));
+            const word = v.word(below(r, vocabulary_size));
             try old.print(gpa, "    n += {s}({d});\n", .{ word, b });
             if (touched and r.uintLessThan(u8, 8) == 0) {
                 try new.print(gpa, "    n -= {s}({d});\n", .{ word, b });
