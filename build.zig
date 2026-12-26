@@ -124,6 +124,12 @@ pub fn dev(b: *std.Build, tools: type) void {
         }),
     });
     b.step("check-freestanding", "Build the library for wasm32-freestanding").dependOn(&object.step);
+    // A project that depends on parallax by path, with no packages to
+    // fetch: the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "parallax", .program = p.path("ci/consumer.zig") });
+
+    b.getInstallStep().dependOn(&tests.step);
+    b.getInstallStep().dependOn(&example.step);
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
         // The release tier runs every property under Zig's fuzzer, and the suite under ThreadSanitizer.
@@ -141,12 +147,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
-    // A project that depends on parallax by path, with no packages to
-    // fetch: the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "parallax", .program = p.path("ci/consumer.zig") });
-
-    b.getInstallStep().dependOn(&tests.step);
-    b.getInstallStep().dependOn(&example.step);
 }
 
 /// What the benchmark programs import, in the mode they build in: an

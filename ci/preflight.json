@@ -1,19 +1,9 @@
 {
   "site": {"description": "Line diff, three-way merge and patches for Zig: git-exact output", "category": "text", "license": "MIT"},
   "policy": "family",
-  "sources": [
-    "src"
-  ],
-  "test_roots": [
-    "src/tests.zig"
-  ],
-  "test_support": [
-    "src/testing/**"
-  ],
   "shipped": {
     "docs": "Architecture linked by the packaged README for consumers of the library"
   },
-  "function_exceptions": {},
   "layout_exceptions": {},
   "docs": {
     "zig build docs -- usage": {
@@ -45,39 +35,9 @@
       ]
     }
   },
-  "extra_checks": [
-    [
-      "zig",
-      "build",
-      "check-consumer"
-    ],
-    [
-      "zig",
-      "build",
-      "check-freestanding"
-    ]
-  ],
+  "checks": ["check-freestanding"],
   "test_dependencies": [
     "shakedown",
     "reactor"
-  ],
-  "glint_paths": [
-    "src",
-    "bench",
-    "examples",
-    "ci",
-    "build.zig"
-  ],
-  "glint": {
-    "rules": [{"id": "P003", "level": "gate"}, 
-      {
-        "id": "A004",
-        "level": "gate"
-      },
-      {
-        "id": "Z026",
-        "level": "gate"
-      }
-    ]
-  }
+  ]
 }
