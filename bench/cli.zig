@@ -42,7 +42,7 @@ pub fn main(init: std.process.Init) !u8 {
         } else try files.append(arena, try aegis.own.readFile(io, std.Io.Dir.cwd(), a, arena, .literal("1GiB")));
     }
     var buffer: [1 << 16]u8 = undefined;
-    var stdout = std.Io.File.stdout().writer(io, &buffer);
+    var stdout = std.Io.File.stdout().writerStreaming(io, &buffer);
     const w = &stdout.interface;
     var d: parallax.Differ = .init(gpa);
     defer d.deinit();
