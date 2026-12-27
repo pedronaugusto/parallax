@@ -14,11 +14,11 @@ canceled, and a reusable workspace makes no allocation once it is warm.
 
 ## Install
 
-Requires Zig 0.17.1. Fetch with `zig fetch --save
-git+https://github.com/pedronaugusto/parallax`, then obtain the `parallax` module
-through `b.dependency` and add it to your executable's imports. Computation uses
-published aegis and std and makes no OS calls; it builds for every target,
-wasm32-freestanding included.
+Requires Zig 0.17.1. Fetch with
+`zig fetch --save "git+https://github.com/pedronaugusto/parallax#v0.5.0"`, then
+obtain the `parallax` module through `b.dependency` and add it to your
+executable's imports. Computation uses published aegis and std and makes no OS
+calls; it builds for every target, wasm32-freestanding included.
 
 ## Stability
 
