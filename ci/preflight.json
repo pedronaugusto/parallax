@@ -27,9 +27,44 @@
         "parallax"
       ]
     },
+    "zig build docs -- rows": {
+      "source": "examples/usage.zig",
+      "region": "rows",
+      "imports": [
+        "parallax"
+      ]
+    },
+    "zig build docs -- words": {
+      "source": "examples/usage.zig",
+      "region": "words",
+      "imports": [
+        "parallax"
+      ]
+    },
+    "zig build docs -- moved": {
+      "source": "examples/usage.zig",
+      "region": "moved",
+      "imports": [
+        "parallax"
+      ]
+    },
     "zig build docs -- patch": {
       "source": "examples/usage.zig",
       "region": "patch",
+      "imports": [
+        "parallax"
+      ]
+    },
+    "zig build docs -- patch-merge": {
+      "source": "examples/usage.zig",
+      "region": "patch-merge",
+      "imports": [
+        "parallax"
+      ]
+    },
+    "zig build docs -- git-patch": {
+      "source": "examples/usage.zig",
+      "region": "git-patch",
       "imports": [
         "parallax"
       ]

@@ -6,6 +6,7 @@ pub const layers: []const gantry.rules.Layer = &.{
         "src/fit.zig",
         "src/compare.zig",
         "src/lines.zig",
+        "src/tokens.zig",
         "src/flags.zig",
         "src/interner.zig",
         "src/stop.zig",
@@ -45,23 +46,38 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "three-way regions", .patterns = &.{
         "src/threeway.zig",
     } },
+    .{ .name = "rows", .patterns = &.{
+        "src/rows.zig",
+    } },
     .{ .name = "workspace", .patterns = &.{
         "src/Differ.zig",
     } },
     .{ .name = "unified writer", .patterns = &.{"src/unified.zig"} },
+    .{ .name = "word writer and moved lines", .patterns = &.{
+        "src/words.zig",
+        "src/Moved.zig",
+    } },
     .{ .name = "diff facade", .patterns = &.{"src/diff.zig"} },
     .{ .name = "patch types", .patterns = &.{
         "src/patch/types.zig",
     } },
+    .{ .name = "patch names", .patterns = &.{
+        "src/patch/name.zig",
+    } },
     .{ .name = "patch hunks", .patterns = &.{
         "src/patch/hunk.zig",
     } },
-    .{ .name = "patch parse and apply", .patterns = &.{
+    .{ .name = "patch parse, apply, write and git's header", .patterns = &.{
         "src/patch/parse.zig",
+        "src/patch/git.zig",
         "src/patch/apply.zig",
+        "src/patch/write.zig",
     } },
     .{ .name = "merge writer", .patterns = &.{
         "src/merge.zig",
+    } },
+    .{ .name = "patch merge", .patterns = &.{
+        "src/patch/merge.zig",
     } },
     .{ .name = "patches", .patterns = &.{
         "src/patch.zig",
@@ -90,6 +106,8 @@ pub const references: []const gantry.rules.ReferenceRule = &.{
         "markers.corpus",
         "reversed.corpus",
         "cleanup.corpus",
+        "words.corpus",
+        "moved.corpus",
         "gen",
         "shakedown",
         "reactor",
@@ -102,6 +120,7 @@ pub const required = [_][]const u8{
     "src/fit.zig",
     "src/compare.zig",
     "src/lines.zig",
+    "src/tokens.zig",
     "src/flags.zig",
     "src/stop.zig",
     "src/interner.zig",
@@ -118,13 +137,20 @@ pub const required = [_][]const u8{
     "src/hunks.zig",
     "src/script.zig",
     "src/threeway.zig",
+    "src/rows.zig",
     "src/Differ.zig",
     "src/unified.zig",
+    "src/words.zig",
+    "src/Moved.zig",
     "src/merge.zig",
     "src/patch/types.zig",
+    "src/patch/name.zig",
     "src/patch/hunk.zig",
     "src/patch/parse.zig",
+    "src/patch/git.zig",
     "src/patch/apply.zig",
+    "src/patch/write.zig",
+    "src/patch/merge.zig",
     "src/patch.zig",
     "src/diff.zig",
     "src/parallax.zig",
