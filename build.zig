@@ -53,6 +53,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         "git-2.55/merge",
         "git-2.55/function",
         "git-2.55/markers",
+        "git-2.56/words",
         "gnu-patch-2.8/patch",
         "gnu-patch-2.8/reversed",
         "cleanup-20241021/cleanup",

@@ -67,6 +67,18 @@ pub const WriteError = diff.WriteError;
 pub const writeUnified = diff.writeUnified;
 /// Write one line of a unified diff plainly, as a painter does uncoloured.
 pub const writeLine = diff.writeLine;
+/// Write a diff as a word diff, as git prints it.
+pub const writeWords = diff.writeWords;
+/// How the word writer writes.
+pub const WordOptions = diff.WordOptions;
+/// How a word difference is marked.
+pub const WordStyle = diff.WordStyle;
+/// One piece of a word diff, what a caller's `paintWord` is handed.
+pub const WordPiece = diff.WordPiece;
+/// What `writeWords` fails with for a context type.
+pub const WordError = diff.WordError;
+/// Write one piece of a word diff plainly.
+pub const writeWord = diff.writeWord;
 /// An equivalence class, distinct from a sequence position.
 pub const ClassId = diff.ClassId;
 /// The number of classes in an interning domain.

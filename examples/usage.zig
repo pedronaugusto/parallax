@@ -19,6 +19,7 @@ pub fn main(init: std.process.Init) !void {
     try merging(gpa);
     try refining(gpa);
     try beside(gpa);
+    try wording(gpa);
     try patching(gpa);
     try reversing(gpa);
 }
@@ -94,6 +95,19 @@ fn beside(gpa: std.mem.Allocator) !void {
         }
     }
     // --- README:rows ---
+}
+
+fn wording(gpa: std.mem.Allocator) !void {
+    // --- README:words ---
+    var differ: parallax.Differ = .init(gpa);
+    defer differ.deinit();
+    const diff = try differ.lines("the cat sat\n", "the old dog sat\n", .{});
+    // As `git diff --word-diff` prints it.
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try parallax.writeWords(&out.writer, &differ, diff, .{}, parallax.Tokens.spaced, .{});
+    std.debug.assert(std.mem.eql(u8, out.written(), "@@ -1 +1 @@\nthe [-cat-]{+old dog+} sat\n"));
+    // --- README:words ---
 }
 
 fn patching(gpa: std.mem.Allocator) !void {

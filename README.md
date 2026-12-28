@@ -135,6 +135,23 @@ while (try rows.next()) |row| {
 ```
 <!-- END GENERATED -->
 
+A word diff:
+
+<!-- BEGIN GENERATED zig build docs -- words -->
+```zig
+const parallax = @import("parallax");
+
+var differ: parallax.Differ = .init(gpa);
+defer differ.deinit();
+const diff = try differ.lines("the cat sat\n", "the old dog sat\n", .{});
+// As `git diff --word-diff` prints it.
+var out: std.Io.Writer.Allocating = .init(gpa);
+defer out.deinit();
+try parallax.writeWords(&out.writer, &differ, diff, .{}, parallax.Tokens.spaced, .{});
+std.debug.assert(std.mem.eql(u8, out.written(), "@@ -1 +1 @@\nthe [-cat-]{+old dog+} sat\n"));
+```
+<!-- END GENERATED -->
+
 A patch parses into files and hunks, and applies where its text is found:
 
 <!-- BEGIN GENERATED zig build docs -- patch -->
@@ -318,6 +335,15 @@ to the best word or line boundary, and what a deletion ends with and the
 insertion after it starts with becomes an equality. `.efficiency` is for a
 machine: an equality shorter than `edit_cost` between edits goes.
 
+### Word diffs
+
+`writeWords` writes a line diff as `git diff --word-diff` prints it: the new text, with
+what went and what came between `[-` `-]` and `{+` `+}`, or in `porcelain` a line for
+each piece. `Tokens.spaced` makes the words git makes; any other cut stands for a
+`--word-diff-regex`. git diffs words by Myers with no cleanup, so `RefineOptions` has no
+say here. A context's `paint` is handed the file and hunk lines, and its `paintWord`
+every piece with its marks, to colour or to replace.
+
 ### Side by side
 
 `Differ.rows` walks a hunk of a line diff, or all of it (`diff.whole()`), as rows: the
@@ -428,6 +454,7 @@ marker alone on its line, which `write` writes for an empty label.
 | `diff.stat()`, `diff.ratio()` | Lines added and removed; the matched share of both sides |
 | `diff.ops()`, `diff.hunks(options)`, `diff.whole()` | The script as steps, as hunks (`next(context)`), and as one hunk of every line; none allocates |
 | `writeUnified(w, diff, options, context)` | The unified body, optionally with `---`/`+++` lines, each line through the context's `paint` where it has one |
+| `writeWords(w, differ, diff, options, cut, context)` | The same with its changes word by word, as `git diff --word-diff`, each piece through the context's `paintWord` where it has one |
 | `writeLine(w, line)` | One line of the body, plain, as a painter writes the lines it leaves uncoloured |
 | `merge.write(w, merge, options)` | The merged text with labels, marker size and resolution |
 | `merge.mergeAlloc(gpa, base, ours, theirs, .{ .merge, .write })` | Merge and write in one call |
@@ -499,6 +526,8 @@ merge machinery's level and whitespace options, and 282 whole-function bodies
 lines. git's rerere is the reference for reading markers back: 680 marked texts
 (git merge-file's in every style and three marker sizes, malformed, nested and
 random ones) must parse, or fail, as rerere parses them, conflict for conflict.
+360 word diffs from git 2.56 (`testdata/git-2.56/`), plain and porcelain, by git's words
+and by a regex's, must come out byte for byte.
 GNU patch 2.8 is the reference for applying: 488 applications captured from it
 (`testdata/gnu-patch-2.8/`) cover offsets, fuzz, reverse and rejected hunks, and
 400 more in its batch mode the patches it takes for reversed or already applied;

@@ -72,6 +72,19 @@ pub const WriteError = unified.WriteError;
 pub const writeUnified = unified.writeUnified;
 /// Write one line of a unified diff plainly.
 pub const writeLine = unified.writeLine;
+const words = @import("words.zig");
+/// Write a diff as a word diff, as git prints it.
+pub const writeWords = words.writeWords;
+/// How the word writer writes.
+pub const WordOptions = words.WordOptions;
+/// How a word difference is marked.
+pub const WordStyle = words.WordStyle;
+/// One piece of a word diff, what a caller's `paintWord` is handed.
+pub const WordPiece = words.WordPiece;
+/// What `writeWords` fails with for a context type.
+pub const WordError = words.WordError;
+/// Write one piece of a word diff plainly.
+pub const writeWord = words.writeWord;
 /// An equivalence class, distinct from a sequence position.
 pub const ClassId = interner.ClassId;
 /// The number of classes in an interning domain.
@@ -167,6 +180,7 @@ test {
     _ = tokens;
     _ = @import("refine.zig");
     _ = rows;
+    _ = words;
     _ = @import("cleanup.zig");
     _ = @import("flags.zig");
     _ = @import("myers.zig");

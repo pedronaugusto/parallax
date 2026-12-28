@@ -151,9 +151,10 @@ pub const Input = struct {
     old: Stretch,
     new: Stretch,
     options: RefineOptions,
-    /// Leave the tokens both sides end with out of the diff where git's
-    /// `xdi_diff` does before a diff with no context: its word diff.
-    trim_tail: bool = false,
+    /// Take the tokens as git's word diff takes them: a newline is none,
+    /// whatever the cut says, and those both sides end with are left out of
+    /// the diff where git's `xdi_diff` leaves them out of one with no context.
+    as_words: bool = false,
 
     /// One side's tokens as `tokenDiff` left them.
     pub fn side(in: Input, comptime which: enum { old, new }) Side {
@@ -211,7 +212,7 @@ pub fn tokenDiff(in: Input, cut: anytype) Error!void {
     interner.context = .{ .compare = in.options.compare };
     interner.clear();
     const stretches = [2]Stretch{ in.old, in.new };
-    for (stretches, &b.ends, &b.starts) |s, *ends, *starts| try cutStretch(in.gpa, ends, starts, s, cut);
+    for (stretches, &b.ends, &b.starts) |s, *ends, *starts| try cutStretch(in.gpa, ends, starts, s, cut, in.as_words);
     const n_old = b.ends[0].items.len;
     try b.ids.resize(in.gpa, n_old + b.ends[1].items.len);
     var looked: u64 = 0;
@@ -232,7 +233,7 @@ pub fn tokenDiff(in: Input, cut: anytype) Error!void {
     }
     const old = in.side(.old);
     const new = in.side(.new);
-    const tail = if (in.trim_tail) commonTail(old, new) else 0;
+    const tail = if (in.as_words) commonTail(old, new) else 0;
     b.changes.clearRetainingCapacity();
     _ = try core.diff(core.Plain, in.gpa, .{}, in.core, old.ids[0 .. old.ids.len - tail], new.ids[0 .. new.ids.len - tail], .{
         .algorithm = in.options.algorithm,
@@ -258,12 +259,14 @@ pub fn tokenDiff(in: Input, cut: anytype) Error!void {
 /// The end of every token of `s` into `ends`, and into `starts` the starts,
 /// from the first token on that does not start where the one before ended:
 /// `starts` stays empty for a cut that leaves nothing out between tokens.
-fn cutStretch(gpa: Allocator, ends: *std.ArrayList(u32), starts: *std.ArrayList(u32), s: Stretch, cut: anytype) Allocator.Error!void {
+/// With `skip_newlines`, a token that is a newline is left out.
+fn cutStretch(gpa: Allocator, ends: *std.ArrayList(u32), starts: *std.ArrayList(u32), s: Stretch, cut: anytype, skip_newlines: bool) Allocator.Error!void {
     ends.clearRetainingCapacity();
     starts.clearRetainingCapacity();
     var it: tokens_mod.Cursor(@TypeOf(cut)) = .{ .cut = cut, .text = s.bytes() };
     var at: usize = 0;
-    while (it.next()) |t| : (at = t.end) {
+    while (it.next()) |t| {
+        if (skip_newlines and it.text[t.start] == '\n') continue;
         if (starts.items.len != 0 or t.start != at) {
             if (starts.items.len == 0) {
                 try starts.ensureTotalCapacity(gpa, ends.items.len + 1);
@@ -272,6 +275,7 @@ fn cutStretch(gpa: Allocator, ends: *std.ArrayList(u32), starts: *std.ArrayList(
             try starts.append(gpa, @intCast(s.from + t.start)); // safe: the token lies in a text a u32 indexes
         }
         try ends.append(gpa, @intCast(s.from + t.end)); // safe: the token lies in a text a u32 indexes
+        at = t.end;
     }
 }
 
