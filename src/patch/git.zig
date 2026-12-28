@@ -5,7 +5,6 @@
 //! them, in `File.header`; this reads them when it is asked to.
 
 const std = @import("std");
-const expect = @import("shakedown").expect;
 const Allocator = std.mem.Allocator;
 const types = @import("types.zig");
 const File = types.File;

@@ -177,7 +177,8 @@ fn findOnce(gpa: std.mem.Allocator, old: []const u8, new: []const u8) !void {
 
 test "a diff that memory ran out for is added whole the next time" {
     const gpa = std.testing.allocator;
-    const kept = "kept\n";
+    // More lines than the block, or they would be what moved.
+    const kept = shakedown.corpus.repeat("kept\n", 150);
     const block = shakedown.corpus.repeat(long, 100);
     const old: []const u8 = block ++ kept;
     const new: []const u8 = kept ++ block;
