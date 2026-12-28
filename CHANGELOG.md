@@ -9,11 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- `Differ.refine` takes how the lines are cut as its last argument, and `diff.RefineOptions.tokens` (`parallax.RefineOptions.tokens`) is gone: write `differ.refine(diff, change, .{}, parallax.Tokens.words)`, `Tokens.words` being what the default was.
+- `diff.Differ.refine` (`parallax.Differ.refine`) takes how the lines are cut as its last argument, and `diff.RefineOptions.tokens` (`parallax.RefineOptions.tokens`) is gone: write `differ.refine(diff, change, .{}, parallax.Tokens.words)`, `Tokens.words` being what the default was.
 - `diff.Refined` (`parallax.Refined`) has a new field, `changes`.
 - `diff.Tokens` (`parallax.Tokens`) has a new member, `spaced`.
 - `patch.HunkResult.applied` holds a `patch.Applied`, a type that had no name before; its fields are the same.
-- `Differ.row_buffers` is a new private field.
+- `diff.Differ.row_buffers` is a new private field.
 
 ### Added
 
