@@ -75,15 +75,28 @@ pub const Buffers = struct {
 pub const Side = struct {
     ids: []const u32,
     text: []const u8,
-    /// Where token 0 starts in `text`.
+    /// Where the tokens' text starts in `text`.
     from: u32,
     /// The end of each token in `text`.
     ends: []const u32,
+    /// The start of each token, where the cut left bytes out between them;
+    /// empty where each starts at the end of the one before.
+    starts: []const u32 = &.{},
 
-    fn bytes(s: Side, start: u32, len: u32) []const u8 {
+    /// Where token `i` starts in `text`.
+    pub fn start(s: Side, i: usize) u32 {
+        return if (s.starts.len != 0) s.starts[i] else s.endBefore(i);
+    }
+
+    /// Where the token before token `i` ends, and for none where the tokens
+    /// start.
+    pub fn endBefore(s: Side, i: usize) u32 {
+        return if (i == 0) s.from else s.ends[i - 1];
+    }
+
+    fn bytes(s: Side, first: u32, len: u32) []const u8 {
         if (len == 0) return "";
-        const begin = if (start == 0) s.from else s.ends[start - 1];
-        return s.text[begin..s.ends[start + len - 1]];
+        return s.text[s.start(first)..s.ends[first + len - 1]];
     }
 };
 

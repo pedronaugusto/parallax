@@ -166,23 +166,23 @@ test "a cleanup ends when its task is canceled, and at a raised flag leaves the 
     const new = "one#two#three#four#five#six";
     const diff = try d.lines(old, new, .{});
     var plain: Limited = .init(std.testing.io, .{});
-    const spans = try gpa.dupe(parallax.Span, (try d.refine(diff, diff.changes[0], .{ .io = plain.io() })).new);
+    const spans = try gpa.dupe(parallax.Span, (try d.refine(diff, diff.changes[0], .{ .io = plain.io() }, parallax.Tokens.words)).new);
     defer gpa.free(spans);
     for ([_]parallax.Cleanup{ .semantic, .efficiency }) |cleanup| {
         var options: parallax.RefineOptions = .{ .cleanup = cleanup };
-        const cleaned = try d.refine(diff, diff.changes[0], options);
+        const cleaned = try d.refine(diff, diff.changes[0], options, parallax.Tokens.words);
         try std.testing.expect(cleaned.new.len < spans.len);
         // The token diff makes `plain.state.count` checks: the next are the
         // cleanup's, and there are two at the least.
         for (1..3) |n| {
             var canceled: Limited = .init(std.testing.io, .{ .limit = plain.state.count + n });
             options.io = canceled.io();
-            try expect.failure(error.Canceled, d.refine(diff, diff.changes[0], options));
+            try expect.failure(error.Canceled, d.refine(diff, diff.changes[0], options, parallax.Tokens.words));
             var flag: parallax.Stop = .init(.no);
             var stopped: Limited = .init(std.testing.io, .{ .limit = plain.state.count + n, .stop = &flag });
             options.io = stopped.io();
             options.stop = &flag;
-            try expect.equalSlices(parallax.Span, spans, (try d.refine(diff, diff.changes[0], options)).new);
+            try expect.equalSlices(parallax.Span, spans, (try d.refine(diff, diff.changes[0], options, parallax.Tokens.words)).new);
             options.stop = null;
         }
     }

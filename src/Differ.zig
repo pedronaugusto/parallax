@@ -455,19 +455,38 @@ fn whole(d: *Differ, kind: threeway.Region.Kind, lens: [3]u32) Allocator.Error!v
     });
 }
 
-/// Which bytes inside one change of `diff` (a replace) differ, as spans of
-/// tokens, for inline highlighting. `diff` may come from an earlier call on
-/// `d`: refining does not disturb it. Valid until the next call on `d`.
-pub fn refine(d: *Differ, diff: Diff, change: Change, options: refine_mod.RefineOptions) refine_mod.Error!refine_mod.Refined {
+/// Which bytes inside one change of `diff` differ, for inline highlighting.
+/// `cut` says what the change's lines are cut into, `Tokens.words` or a
+/// caller's own (`tokens.zig`). `diff` may come from an earlier call on `d`:
+/// refining does not disturb it. Valid until the next call on `d`.
+pub fn refine(d: *Differ, diff: Diff, change: Change, options: refine_mod.RefineOptions, cut: anytype) refine_mod.Error!refine_mod.Refined {
     return refine_mod.refine(.{
         .gpa = d.gpa,
         .core = &d.scratch,
         .buffers = &d.refine_buffers,
-        .old = diff.old,
-        .new = diff.new,
-        .change = change,
+        .old = .ofLines(diff.old, change.old_start, change.old_len),
+        .new = .ofLines(diff.new, change.new_start, change.new_len),
         .options = options,
-    });
+    }, cut);
+}
+
+/// Which bytes of two whole texts differ, by the tokens `cut` makes of them:
+/// a diff by word, by character or by whatever the caller cuts, with no
+/// lines in it. The two texts together are under 4 GiB. Valid until the next
+/// call on `d`.
+pub fn tokens(d: *Differ, old: []const u8, new: []const u8, options: refine_mod.RefineOptions, cut: anytype) Error!refine_mod.Refined {
+    // Each token holds a byte, so their number fits too.
+    const len_old = std.math.cast(u32, old.len) orelse return error.InputTooLarge;
+    const len_new = std.math.cast(u32, new.len) orelse return error.InputTooLarge;
+    _ = std.math.add(u32, len_old, len_new) catch return error.InputTooLarge;
+    return refine_mod.refine(.{
+        .gpa = d.gpa,
+        .core = &d.scratch,
+        .buffers = &d.refine_buffers,
+        .old = .{ .text = old, .from = 0, .to = len_old },
+        .new = .{ .text = new, .from = 0, .to = len_new },
+        .options = options,
+    }, cut);
 }
 
 /// The ids as the kernels compare them (docs/design.md#numeric-boundaries).

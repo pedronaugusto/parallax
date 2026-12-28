@@ -73,9 +73,11 @@ pub const ClassId = diff.ClassId;
 pub const ClassCount = diff.ClassCount;
 /// Dense ids for any type with a hash and an equality.
 pub const Interner = diff.Interner;
-/// How `Differ.refine` cuts lines into tokens.
+/// The cuts given here: words, characters, bytes, and git's words.
 pub const Tokens = diff.Tokens;
-/// How `Differ.refine` diffs tokens.
+/// One token of a cut, a caller's own among them.
+pub const Token = diff.Token;
+/// How `Differ.refine` and `Differ.tokens` diff tokens.
 pub const RefineOptions = diff.RefineOptions;
 /// What `Differ.refine` can fail with.
 pub const RefineError = diff.RefineError;
@@ -83,7 +85,7 @@ pub const RefineError = diff.RefineError;
 pub const Cleanup = diff.Cleanup;
 /// Bytes of one side, changed or not.
 pub const Span = diff.Span;
-/// The spans of one change, per side.
+/// What differs in one change or two texts: spans per side, and edits.
 pub const Refined = diff.Refined;
 /// A one-shot diff that owns its workspace memory.
 pub const OwnedDiff = diff.OwnedDiff;

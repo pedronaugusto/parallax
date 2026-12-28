@@ -72,7 +72,7 @@ std.debug.assert(std.mem.startsWith(u8, out.written(), "one\n<<<<<<< HEAD\nours\
 ```
 <!-- END GENERATED -->
 
-Refinement and generic sequences:
+Refinement, a diff by the caller's own tokens, and generic sequences:
 
 <!-- BEGIN GENERATED zig build docs -- refine -->
 ```zig
@@ -84,10 +84,21 @@ const old = "let total = sum(a, b);\n";
 const new = "let total = sum(a, c);\n";
 const diff = try differ.lines(old, new, .{});
 // Which words of a changed line differ, as spans that never cross a line.
-const refined = try differ.refine(diff, diff.changes[0], .{ .tokens = .words });
+const refined = try differ.refine(diff, diff.changes[0], .{}, parallax.Tokens.words);
 for (refined.new) |span| {
     if (span.changed) std.debug.assert(std.mem.eql(u8, new[span.start..][0..span.len], "c"));
 }
+// Two whole texts by tokens of one's own: here, the fields between commas.
+const Fields = struct {
+    pub fn next(_: @This(), text: []const u8, from: usize) ?parallax.Token {
+        const start = std.mem.findNonePos(u8, text, from, ",") orelse return null;
+        return .{ .start = start, .end = std.mem.findScalarPos(u8, text, start, ',') orelse text.len };
+    }
+};
+const record = "1,New York,2";
+const edits = (try differ.tokens(record, "1,New Haven,2", .{}, Fields{})).changes;
+std.debug.assert(edits.len == 1);
+std.debug.assert(std.mem.eql(u8, record[edits[0].old_start..][0..edits[0].old_len], "New York"));
 // Any sequence diffs once interned: here, words.
 var interner: parallax.Interner([]const u8, std.hash_map.StringContext) = .init(gpa, .{});
 defer interner.deinit();
@@ -210,13 +221,29 @@ them (`anchor`, `indentOld` and `indentNew`); `Differ.mergeSequences` reads the
 context's `content`, as git's line merge reads letters and digits.
 
 `Differ.refine` takes one change of a line diff and cuts its old lines and its
-new lines into tokens: `words` (runs of letters, digits, `_` and bytes from
-0x80; runs of spaces, tabs and carriage returns; any other byte alone),
-`chars` (UTF-8 scalars, a byte that starts none on its own) or `bytes`. The
-whole runs are tokenized, not line by line, so a word that moved across a line
+new lines into tokens; `Differ.tokens` does the same with two whole texts, which
+is a diff by word or by character in one call. The last argument is the cut:
+
+- `Tokens.words`: runs of letters, digits, `_` and bytes from 0x80; runs of
+  spaces, tabs and carriage returns; any other byte alone;
+- `Tokens.chars`: UTF-8 scalars, a byte that starts none on its own;
+- `Tokens.bytes`;
+- `Tokens.spaced`: runs of bytes that are not whitespace, which is left out:
+  git's words;
+- or a value of the caller's with a method
+  `next(text: []const u8, from: usize) ?Token`, the first token at or after
+  `from`: graphemes and words by Unicode's rules from a segmenter, the matches
+  of a pattern, the fields of a record.
+
+What a cut leaves out between tokens is not compared. A token that goes past a
+newline is cut there. A cut of the caller's that can fail keeps its error and gives
+null.
+
+The whole runs are cut, not line by line, so a word that moved across a line
 break is found. The token ids are diffed and slid, and come back as byte spans,
-changed or not, that cover the change's lines and never cross a line end. A
-change with an empty side is one changed span per line. Tokens compare under the
+changed or not, that cover the lines and never cross a line end, and as
+`changes`, the edits of the old text in bytes. Where one side is empty the
+other is one changed span per line. Tokens compare under the
 options' `Compare`, so case and whitespace can be overlooked inside a line too.
 The tokens are diffed by histogram unless `algorithm` says otherwise; in a change of
 many thousands of tokens Myers takes over once histogram has read them a fixed number
@@ -302,7 +329,8 @@ marker alone on its line, which `write` writes for an empty label.
 | `differ.sequences(old, new, options, context)` | The diff of two sequences of ids below `options.classes` |
 | `differ.merge(base, ours, theirs, options)` | The three-way merge, as regions |
 | `differ.mergeSequences(base, ours, theirs, options, context)` | The three-way merge of id sequences below `options.classes` |
-| `differ.refine(diff, change, options)` | The changed and unchanged spans inside one change |
+| `differ.refine(diff, change, options, cut)` | The changed and unchanged spans inside one change |
+| `differ.tokens(old, new, options, cut)` | The same for two whole texts: a diff by word, character or the caller's tokens |
 | `Interner(T, Context)` | Dense ids for any type: `intern`, `internSlice`, `classes`, `get`, `rehash`, `clear` |
 | `diffLines(gpa, old, new, options)` | A one-shot diff that owns its memory |
 | `diff.stat()`, `diff.ratio()` | Lines added and removed; the matched share of both sides |

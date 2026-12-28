@@ -47,10 +47,21 @@ fn refining(gpa: std.mem.Allocator) !void {
     const new = "let total = sum(a, c);\n";
     const diff = try differ.lines(old, new, .{});
     // Which words of a changed line differ, as spans that never cross a line.
-    const refined = try differ.refine(diff, diff.changes[0], .{ .tokens = .words });
+    const refined = try differ.refine(diff, diff.changes[0], .{}, parallax.Tokens.words);
     for (refined.new) |span| {
         if (span.changed) std.debug.assert(std.mem.eql(u8, new[span.start..][0..span.len], "c"));
     }
+    // Two whole texts by tokens of one's own: here, the fields between commas.
+    const Fields = struct {
+        pub fn next(_: @This(), text: []const u8, from: usize) ?parallax.Token {
+            const start = std.mem.findNonePos(u8, text, from, ",") orelse return null;
+            return .{ .start = start, .end = std.mem.findScalarPos(u8, text, start, ',') orelse text.len };
+        }
+    };
+    const record = "1,New York,2";
+    const edits = (try differ.tokens(record, "1,New Haven,2", .{}, Fields{})).changes;
+    std.debug.assert(edits.len == 1);
+    std.debug.assert(std.mem.eql(u8, record[edits[0].old_start..][0..edits[0].old_len], "New York"));
     // Any sequence diffs once interned: here, words.
     var interner: parallax.Interner([]const u8, std.hash_map.StringContext) = .init(gpa, .{});
     defer interner.deinit();

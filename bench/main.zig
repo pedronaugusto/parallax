@@ -326,7 +326,7 @@ fn refineInline(r: Report, gpa: Allocator, d: *parallax.Differ, config: Config, 
         for (0..config.runs + 1) |run| {
             const t0 = r.now();
             for (diff.changes) |c| if (c.old_len != 0 and c.new_len != 0) {
-                const refined = try d.refine(diff, c, .{ .tokens = tokens, .cleanup = cleanup });
+                const refined = try d.refine(diff, c, .{ .cleanup = cleanup }, tokens);
                 std.mem.doNotOptimizeAway(refined.old.len);
             };
             const t1 = r.now();

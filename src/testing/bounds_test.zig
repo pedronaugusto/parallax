@@ -38,12 +38,12 @@ test "a warm Differ allocates nothing, for any algorithm or a merge" {
             try expect.equal(warm, counts(&counting));
         }
     }
-    for ([_]parallax.Tokens{ .words, .chars, .bytes }) |tokens| {
+    for ([_]parallax.Tokens{ .words, .chars, .bytes, .spaced }) |tokens| {
         for ([_]parallax.Cleanup{ .none, .semantic, .efficiency }) |cleanup| {
             const diff = try d.lines(small.old, small.new, .{});
-            for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = tokens, .cleanup = cleanup });
+            for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = cleanup }, tokens);
             const warm = counts(&counting);
-            for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = tokens, .cleanup = cleanup });
+            for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = cleanup }, tokens);
             try expect.equal(warm, counts(&counting));
         }
     }
@@ -199,7 +199,7 @@ test "refining a change whose lines each keep a little reads its tokens a fixed 
         }
         const diff = try d.lines(old.items, new.items, .{});
         try expect.equal(@as(usize, 1), diff.changes.len);
-        const r = try d.refine(diff, diff.changes[0], .{});
+        const r = try d.refine(diff, diff.changes[0], .{}, parallax.Tokens.words);
         // A key and its comma, the value, the newline.
         for ([_][]const parallax.Span{ r.old, r.new }) |spans| {
             try expect.equal(3 * rows, spans.len);
@@ -391,9 +391,10 @@ fn refineAll(gpa: std.mem.Allocator, old: []const u8, new: []const u8) !void {
     var d: parallax.Differ = .init(gpa);
     defer d.deinit();
     const diff = try d.lines(old, new, .{});
-    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = .chars });
-    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = .chars, .cleanup = .semantic });
-    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .tokens = .words, .cleanup = .efficiency });
+    for (diff.changes) |c| _ = try d.refine(diff, c, .{}, parallax.Tokens.chars);
+    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = .semantic }, parallax.Tokens.chars);
+    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = .efficiency }, parallax.Tokens.words);
+    _ = try d.tokens(old, new, .{}, parallax.Tokens.spaced);
 }
 
 fn mergeIds(gpa: std.mem.Allocator, base: []const parallax.ClassId, ours: []const parallax.ClassId, theirs: []const parallax.ClassId, classes: u32) !void {
@@ -528,6 +529,9 @@ test "an input a u32 cannot index is refused" {
     var d: parallax.Differ = .init(std.testing.allocator);
     defer d.deinit();
     try expect.failure(error.InputTooLarge, d.lines(huge, "", .{}));
+    try expect.failure(error.InputTooLarge, d.tokens("", huge, .{}, parallax.Tokens.words));
+    // Each is one a u32 indexes, and the two together are not.
+    try expect.failure(error.InputTooLarge, d.tokens(huge[0 .. len / 2], huge[0 .. len / 2], .{}, parallax.Tokens.words));
 }
 
 test "typed scratch retention keeps warm memory and releases it below the byte cap" {
@@ -538,7 +542,7 @@ test "typed scratch retention keeps warm memory and releases it below the byte c
     const pair = try gen.w2(std.testing.allocator, 150, 0.3);
     defer pair.deinit(std.testing.allocator);
     const diff = try d.lines(pair.old, pair.new, .{});
-    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = .semantic });
+    for (diff.changes) |c| _ = try d.refine(diff, c, .{ .cleanup = .semantic }, parallax.Tokens.words);
     const warm = counts(&counting);
     d.shrink(.fromRaw(std.math.maxInt(usize)));
     try expect.equal(warm, counts(&counting));

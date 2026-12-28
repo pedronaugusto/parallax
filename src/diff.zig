@@ -78,10 +78,13 @@ pub const ClassId = interner.ClassId;
 pub const ClassCount = interner.ClassCount;
 /// Dense ids for any type with a hash and an equality.
 pub const Interner = interner.Interner;
+const tokens = @import("tokens.zig");
+/// The cuts given here: words, characters, bytes, and git's words.
+pub const Tokens = tokens.Tokens;
+/// One token of a cut.
+pub const Token = tokens.Token;
 const refine = @import("refine.zig");
-/// How `Differ.refine` cuts lines into tokens.
-pub const Tokens = refine.Tokens;
-/// How `Differ.refine` diffs tokens.
+/// How `Differ.refine` and `Differ.tokens` diff tokens.
 pub const RefineOptions = refine.RefineOptions;
 /// What `Differ.refine` can fail with: memory, or the caller's task
 /// canceled.
@@ -90,7 +93,7 @@ pub const RefineError = refine.Error;
 pub const Cleanup = refine.Cleanup;
 /// Bytes of one side, changed or not.
 pub const Span = refine.Span;
-/// The spans of one change, per side.
+/// What differs in one change or two texts: spans per side, and edits.
 pub const Refined = refine.Refined;
 
 /// Three-way merge regions returned by the workspace.
@@ -156,6 +159,7 @@ test {
     _ = @import("keyed.zig");
     _ = @import("slide.zig");
     _ = @import("interner.zig");
+    _ = tokens;
     _ = @import("refine.zig");
     _ = @import("cleanup.zig");
     _ = @import("flags.zig");

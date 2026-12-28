@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- `Differ.refine` takes how the lines are cut as its last argument, and `diff.RefineOptions.tokens` (`parallax.RefineOptions.tokens`) is gone: write `differ.refine(diff, change, .{}, parallax.Tokens.words)`, `Tokens.words` being what the default was.
+- `diff.Refined` (`parallax.Refined`) has a new field, `changes`.
+- `diff.Tokens` (`parallax.Tokens`) has a new member, `spaced`.
+
+### Added
+
+- `Differ.tokens`: two whole texts by word, by character or by any other tokens, in one call.
+- A cut of the caller's own wherever tokens are asked for: any value with `next(text: []const u8, from: usize) ?Token`. `Tokens.next` is the same method on the cuts given here.
+- `Tokens.spaced`: git's words, runs of bytes that are not whitespace, with the whitespace left out.
+- `Refined.changes`: what a refinement found as edits in byte offsets, beside the spans.
+
 ## [0.5.0] - 2026-12-25
 
 ### Breaking

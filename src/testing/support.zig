@@ -414,10 +414,10 @@ fn expectSequenceMerge(d: *parallax.Differ, m: parallax.merge.Merge, o: parallax
     try expect.equalSlices(parallax.merge.Region, regions, sequence.regions);
 }
 
-/// One random diff, every change refined: the spans tile the change's
-/// lines on each side, none crosses a line end, the unchanged spans read the
-/// same on both sides, and a change with an empty side gives one changed
-/// span per line.
+/// One random diff, every change refined and then both texts whole: the
+/// spans tile the lines on each side, none crosses a line end, the unchanged
+/// ones and what lies between the edits read the same on both sides, and
+/// where a side is empty each line is one changed span.
 pub fn refineOne(_: void, case: *shakedown.Case) !void {
     const s = case.source;
     const gpa = std.testing.allocator;
@@ -428,28 +428,58 @@ pub fn refineOne(_: void, case: *shakedown.Case) !void {
     var d: parallax.Differ = .init(gpa);
     defer d.deinit();
     const diff = try d.lines(old, new, .{});
-    const tokens: parallax.Tokens = @fromBackingInt(@intCast(gen.intRange(s, usize, 0, 2)));
+    const cut: parallax.Tokens = @fromBackingInt(@intCast(gen.intRange(s, usize, 0, 3)));
     const algorithms = [_]parallax.Algorithm{ .myers, .patience, .histogram };
     const ignore = gen.weighted(s, &.{ 2, 1 }) == 1;
+    const refine_options: parallax.RefineOptions = .{
+        .algorithm = algorithms[gen.intRange(s, usize, 0, 2)],
+        .compare = if (ignore) .{ .ignore_case = true } else .{},
+        .cleanup = @fromBackingInt(@intCast(gen.intRange(s, usize, 0, 2))),
+        .edit_cost = @intCast(1 + gen.intRange(s, usize, 0, 5)),
+    };
     for (diff.changes) |c| {
-        const r = try d.refine(diff, c, .{
-            .tokens = tokens,
-            .algorithm = algorithms[gen.intRange(s, usize, 0, 2)],
-            .compare = if (ignore) .{ .ignore_case = true } else .{},
-            .cleanup = @fromBackingInt(@intCast(gen.intRange(s, usize, 0, 2))),
-            .edit_cost = @intCast(1 + gen.intRange(s, usize, 0, 5)),
-        });
-        try expectTiles(diff.old, c.old_start, c.old_len, r.old, c.new_len == 0);
-        try expectTiles(diff.new, c.new_start, c.new_len, r.new, c.old_len == 0);
-        if (ignore or c.old_len == 0 or c.new_len == 0) continue;
-        var kept_old: std.ArrayList(u8) = .empty;
-        defer kept_old.deinit(gpa);
-        var kept_new: std.ArrayList(u8) = .empty;
-        defer kept_new.deinit(gpa);
-        for (r.old) |span| if (!span.changed) try kept_old.appendSlice(gpa, diff.old.text[span.start..][0..span.len]);
-        for (r.new) |span| if (!span.changed) try kept_new.appendSlice(gpa, diff.new.text[span.start..][0..span.len]);
-        try std.testing.expectEqualStrings(kept_old.items, kept_new.items);
+        const r = try d.refine(diff, c, refine_options, cut);
+        try expectRefined(diff, c, r, cut, ignore);
     }
+    var e: parallax.Differ = .init(gpa);
+    defer e.deinit();
+    const whole: parallax.Change = .{ .old_start = 0, .old_len = diff.old.len(), .new_start = 0, .new_len = diff.new.len() };
+    try expectRefined(diff, whole, try e.tokens(old, new, refine_options, cut), cut, ignore);
+}
+
+fn expectRefined(diff: parallax.Diff, c: parallax.Change, r: parallax.Refined, cut: parallax.Tokens, ignore: bool) !void {
+    const gpa = std.testing.allocator;
+    try expectTiles(diff.old, c.old_start, c.old_len, r.old, c.new_len == 0);
+    try expectTiles(diff.new, c.new_start, c.new_len, r.new, c.old_len == 0);
+    if (ignore or c.old_len == 0 or c.new_len == 0) return;
+    var kept_old: std.ArrayList(u8) = .empty;
+    defer kept_old.deinit(gpa);
+    var kept_new: std.ArrayList(u8) = .empty;
+    defer kept_new.deinit(gpa);
+    for (r.old) |span| if (!span.changed) try keep(&kept_old, diff.old.text[span.start..][0..span.len], cut);
+    for (r.new) |span| if (!span.changed) try keep(&kept_new, diff.new.text[span.start..][0..span.len], cut);
+    try std.testing.expectEqualStrings(kept_old.items, kept_new.items);
+    // The edits, over the old side: what lies between them is the same text.
+    kept_old.clearRetainingCapacity();
+    kept_new.clearRetainingCapacity();
+    var at_old = diff.old.start(c.old_start);
+    var at_new = diff.new.start(c.new_start);
+    for (r.changes) |edit| {
+        try std.testing.expect(edit.old_len != 0 or edit.new_len != 0);
+        try keep(&kept_old, diff.old.text[at_old..edit.old_start], cut);
+        try keep(&kept_new, diff.new.text[at_new..edit.new_start], cut);
+        try std.testing.expectEqualStrings(kept_old.items, kept_new.items);
+        at_old = edit.old_start + edit.old_len;
+        at_new = edit.new_start + edit.new_len;
+    }
+    try keep(&kept_old, diff.old.text[at_old..diff.old.ends[c.old_start + c.old_len - 1]], cut);
+    try keep(&kept_new, diff.new.text[at_new..diff.new.ends[c.new_start + c.new_len - 1]], cut);
+    try std.testing.expectEqualStrings(kept_old.items, kept_new.items);
+}
+
+/// The bytes of `text` that `cut` compares.
+fn keep(out: *std.ArrayList(u8), text: []const u8, cut: parallax.Tokens) !void {
+    for (text) |c| if (cut != .spaced or !compare.isSpace(c)) try out.append(std.testing.allocator, c);
 }
 
 fn expectTiles(lines: parallax.Lines, start: u32, len: u32, spans: []const parallax.Span, one_per_line: bool) !void {
