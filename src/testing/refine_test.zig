@@ -167,6 +167,18 @@ test "what a cut leaves out is changed between two tokens of one edit alone, and
     try expectSpans(new, r.new, &.{ .{ "  a ", false }, .{ "x\n", true }, .{ " y", true }, .{ "  d\n", false } });
 }
 
+test "beside an empty text all of the other is changed, what the cut leaves out too" {
+    const gpa = std.testing.allocator;
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const text = " a b \n \n";
+    try expectEdits(&d, "", text, parallax.Tokens.spaced, &.{.{ "", text }});
+    try expectEdits(&d, text, "", parallax.Tokens.spaced, &.{.{ text, "" }});
+    const r = try d.tokens("", text, .{}, parallax.Tokens.spaced);
+    try expect.equal(@as(usize, 0), r.old.len);
+    try expectSpans(text, r.new, &.{ .{ " a b \n", true }, .{ " \n", true } });
+}
+
 test "a cleanup joins the edits of one long line, a word apart each, into one" {
     const gpa = std.testing.allocator;
     var old: std.ArrayList(u8) = .empty;

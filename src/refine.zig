@@ -70,12 +70,15 @@ pub const Refined = struct {
     /// Spans covering each side's stretch, in order. No span crosses the end
     /// of a line. Bytes the cut left out are changed between two tokens of
     /// one edit, and unchanged elsewhere, whatever the other side has there.
+    /// Where one side is empty the other is not cut: all of it is changed,
+    /// what the cut would leave out too.
     old: []const Span,
     new: []const Span,
     /// The same as edits: each replaces `old_len` bytes from `old_start` of
     /// the old text by `new_len` bytes from `new_start` of the new, from an
     /// edit's first token to its last. Where one side has no token it stands
-    /// at the end of the token before.
+    /// at the end of the token before. Where one side is empty there is one
+    /// edit, all of the other.
     changes: []const Change,
 };
 
