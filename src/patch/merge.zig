@@ -8,7 +8,6 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const lines_mod = @import("../lines.zig");
-const Lines = lines_mod.Lines;
 const merge_mod = @import("../merge.zig");
 const Differ = @import("../diff.zig").Differ;
 const types = @import("types.zig");

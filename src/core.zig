@@ -32,7 +32,8 @@ pub const Work = aegis.units.Count(struct {}, u32);
 pub const Raised = @import("stop.zig").Raised;
 /// A caller's stop flag (`stop.zig`).
 pub const Stop = @import("stop.zig").Stop;
-const KernelWork = aegis.units.Count(Work.Domain, u64);
+/// The same count in 64 bits, as the algorithms keep it.
+pub const KernelWork = aegis.units.Count(Work.Domain, u64);
 comptime {
     aegis.assert.invariant(@sizeOf(Work) == @sizeOf(u32), "@sizeOf(Work) == @sizeOf(u32)");
     aegis.assert.invariant(@sizeOf(KernelWork) == @sizeOf(u64), "@sizeOf(KernelWork) == @sizeOf(u64)");

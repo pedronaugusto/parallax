@@ -56,6 +56,7 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "word writer and moved lines", .patterns = &.{
         "src/words.zig",
         "src/Moved.zig",
+        "src/moving.zig",
     } },
     .{ .name = "diff facade", .patterns = &.{"src/diff.zig"} },
     .{ .name = "patch types", .patterns = &.{
@@ -141,6 +142,7 @@ pub const required = [_][]const u8{
     "src/Differ.zig",
     "src/unified.zig",
     "src/words.zig",
+    "src/moving.zig",
     "src/Moved.zig",
     "src/merge.zig",
     "src/patch/types.zig",

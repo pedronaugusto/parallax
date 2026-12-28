@@ -32,7 +32,7 @@ The public facade exports supported types without becoming their state owner.
 | Rows | `rows.zig` pairs the lines of a change and walks a hunk side by side. |
 | Workspace | `Differ.zig` owns the allocator and retained buffers for all diff, merge and refinement calls. |
 | Unified writer | `unified.zig` renders hunks. |
-| Word writer and moved lines | `words.zig` renders hunks as a word diff; `Moved.zig` owns the lines of one or more diffs and finds the blocks that moved. |
+| Word writer and moved lines | `words.zig` renders hunks as a word diff; `Moved.zig` owns the lines of one or more diffs, and `moving.zig` finds the blocks of them that moved. |
 | Diff facade | `diff.zig` exports diff/refinement and workspace merge types and owns the one-shot diff convenience owner. |
 | Patch types | `patch/types.zig` owns parsed patch records, options, diagnostics and results. |
 | Patch names | `patch/name.zig` owns git's quoting of file names. |
