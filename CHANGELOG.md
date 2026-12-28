@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A cut of the caller's own wherever tokens are asked for: any value with `next(text: []const u8, from: usize) ?Token`. `Tokens.next` is the same method on the cuts given here.
 - `Tokens.spaced`: git's words, runs of bytes that are not whitespace, with the whitespace left out.
 - `Refined.changes`: what a refinement found as edits in byte offsets, beside the spans.
+- `patch.gitHeader`: the lines git writes before a file's hunks in fields, and the halves of a binary patch, read and refused as `git apply` does.
+- `patch.writeName` and `patch.readName`: git's quoting of file names.
+- `patch.write` and `patch.writeFile`: a parsed patch byte for byte as it was, one a caller changed or built, and either of them reversed as `git diff -R` prints it. `patch.File.raw`, `patch.Hunk.raw` and `patch.Patch.trailer` are the text each part was parsed from.
 
 ## [0.5.0] - 2026-12-25
 

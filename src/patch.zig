@@ -1,4 +1,5 @@
-//! Unified patches: `parse` reads one, with any number of files, and `apply` applies one file's hunks to
+//! Unified patches: `parse` reads one, with any number of files, `write`
+//! writes it, as it was or reversed, and `apply` applies one file's hunks to
 //! a text with GNU patch's rules for offset and fuzz. The lines git writes
 //! before a file's hunks are kept as they are, and `gitHeader` reads them in
 //! fields; finding the files, checking them against the names of their
@@ -8,6 +9,7 @@ const types = @import("patch/types.zig");
 const hunk = @import("patch/hunk.zig");
 const name = @import("patch/name.zig");
 const git = @import("patch/git.zig");
+const writer = @import("patch/write.zig");
 
 /// One line of a hunk: context, removed or added.
 pub const Line = types.Line;
@@ -49,6 +51,15 @@ pub const scanHunk = hunk.scan;
 pub const HunkLines = hunk.HunkLines;
 /// Read a unified patch. The result borrows the text.
 pub const parse = @import("patch/parse.zig").parse;
+/// Write a patch, the bytes it was parsed from or what a caller made of it,
+/// forwards or reversed.
+pub const write = writer.write;
+/// Write one file of a patch.
+pub const writeFile = writer.writeFile;
+/// How `write` writes.
+pub const WriteOptions = writer.WriteOptions;
+/// Why `write` refuses a patch.
+pub const WriteError = writer.WriteError;
 /// git's header lines of a file in fields, null when it has none.
 pub const gitHeader = git.read;
 /// git's header in fields.
@@ -78,6 +89,7 @@ test {
     _ = name;
     _ = @import("patch/hunk.zig");
     _ = git;
+    _ = writer;
     _ = @import("patch/parse.zig");
     _ = @import("patch/apply.zig");
 }

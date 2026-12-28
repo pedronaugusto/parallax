@@ -8,6 +8,7 @@ test {
     _ = @import("testing/refine_test.zig");
     _ = @import("testing/patch_test.zig");
     _ = @import("testing/git_header_test.zig");
+    _ = @import("testing/patch_write_test.zig");
     _ = @import("testing/cleanup_test.zig");
     _ = @import("testing/cancel_test.zig");
 }

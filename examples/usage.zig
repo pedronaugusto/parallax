@@ -19,6 +19,7 @@ pub fn main(init: std.process.Init) !void {
     try merging(gpa);
     try refining(gpa);
     try patching(gpa);
+    try reversing(gpa);
 }
 
 fn merging(gpa: std.mem.Allocator) !void {
@@ -97,4 +98,39 @@ fn patching(gpa: std.mem.Allocator) !void {
     std.debug.assert(std.mem.eql(u8, out.written(), "zero\none\ntwo\nTHREE\nfour\n"));
     std.debug.assert(results[0].applied.offset == 1);
     // --- README:patch ---
+}
+
+fn reversing(gpa: std.mem.Allocator) !void {
+    // --- README:git-patch ---
+    const text =
+        \\diff --git a/notes.txt b/log.txt
+        \\similarity index 50%
+        \\rename from notes.txt
+        \\rename to log.txt
+        \\--- a/notes.txt
+        \\+++ b/log.txt
+        \\@@ -1,2 +1,2 @@
+        \\ one
+        \\-two
+        \\+TWO
+        \\
+    ;
+    var patch = try parallax.patch.parse(gpa, text, .{});
+    defer patch.deinit();
+    // What git's lines before the hunks say.
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const header = (try parallax.patch.gitHeader(arena.allocator(), patch.files[0], .{})).?;
+    std.debug.assert(header.kind == .rename);
+    std.debug.assert(std.mem.eql(u8, header.new_name.?, "log.txt"));
+    // The patch as it was, and as `git diff -R` prints it.
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try parallax.patch.write(&out.writer, patch, .{});
+    std.debug.assert(std.mem.eql(u8, out.written(), text));
+    out.clearRetainingCapacity();
+    try parallax.patch.write(&out.writer, patch, .{ .reverse = true });
+    std.debug.assert(std.mem.startsWith(u8, out.written(), "diff --git b/log.txt a/notes.txt\n"));
+    std.debug.assert(std.mem.endsWith(u8, out.written(), " one\n-TWO\n+two\n"));
+    // --- README:git-patch ---
 }

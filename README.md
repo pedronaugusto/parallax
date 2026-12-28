@@ -140,6 +140,45 @@ std.debug.assert(results[0].applied.offset == 1);
 ```
 <!-- END GENERATED -->
 
+A patch of git's reads in fields, and any patch is written back, or reversed:
+
+<!-- BEGIN GENERATED zig build docs -- git-patch -->
+```zig
+const parallax = @import("parallax");
+
+const text =
+    \\diff --git a/notes.txt b/log.txt
+    \\similarity index 50%
+    \\rename from notes.txt
+    \\rename to log.txt
+    \\--- a/notes.txt
+    \\+++ b/log.txt
+    \\@@ -1,2 +1,2 @@
+    \\ one
+    \\-two
+    \\+TWO
+    \\
+;
+var patch = try parallax.patch.parse(gpa, text, .{});
+defer patch.deinit();
+// What git's lines before the hunks say.
+var arena: std.heap.ArenaAllocator = .init(gpa);
+defer arena.deinit();
+const header = (try parallax.patch.gitHeader(arena.allocator(), patch.files[0], .{})).?;
+std.debug.assert(header.kind == .rename);
+std.debug.assert(std.mem.eql(u8, header.new_name.?, "log.txt"));
+// The patch as it was, and as `git diff -R` prints it.
+var out: std.Io.Writer.Allocating = .init(gpa);
+defer out.deinit();
+try parallax.patch.write(&out.writer, patch, .{});
+std.debug.assert(std.mem.eql(u8, out.written(), text));
+out.clearRetainingCapacity();
+try parallax.patch.write(&out.writer, patch, .{ .reverse = true });
+std.debug.assert(std.mem.startsWith(u8, out.written(), "diff --git b/log.txt a/notes.txt\n"));
+std.debug.assert(std.mem.endsWith(u8, out.written(), " one\n-TWO\n+two\n"));
+```
+<!-- END GENERATED -->
+
 ## Design
 
 [Architecture](docs/design.md) records the layers, ownership and invariants.
@@ -259,13 +298,27 @@ machine: an equality shorter than `edit_cost` between edits goes.
 ### Patches
 
 `patch.parse` reads a unified patch with any number of files. The lines before a
-file's `---` are its header, kept verbatim (`diff --git`, `index`, `rename from`
-and the like are the caller's to read); a section with a git header and no `---`,
+file's `---` are its header, kept verbatim; a section with a git header and no `---`,
 such as a mode change, is a file with no names and no hunks. A hunk must hold the
 lines its header counts, or the parse stops with `error.HunkLengthMismatch` and
 `Diagnostics` says on which line; a text that ends inside a hunk's line was cut, and
 stops it too. `\ No newline at end of file` marks the line before it; a carriage
 return stays in a line's text.
+
+`patch.gitHeader` reads git's lines of a header in fields: created, deleted, renamed
+or copied, both names, modes, object names, similarity, and the halves of a binary
+patch. Names are unquoted and lose their `a/` and `b/` (`strip`). Lines `git apply`
+refuses are refused, by name. Base 85, zlib and binary deltas are the caller's, and so
+is what to do with the files. `patch.readName` and `patch.writeName` are git's quoting
+of names by itself.
+
+`patch.write` writes a parsed patch as it was, byte for byte: what no field holds,
+such as a time after a name or the text of a mail around the patch, is kept in `raw`
+and `trailer`. A file or a hunk whose fields a caller changed is written from the
+fields, and one built from nothing is too. `reverse` writes the patch that takes this
+one back, header included, as `git diff -R` prints it. What a patch cannot hold, and a
+header that has no way back (a copy, a binary patch with one half), is refused before a
+byte is written.
 
 A caller that keeps the patch text and reads its own file headers, as `git apply`
 does, takes the hunks alone. `patch.scanHunk` checks the hunk at the start of a text
@@ -341,6 +394,9 @@ marker alone on its line, which `write` writes for an empty label.
 | `merge.mergeAlloc(gpa, base, ours, theirs, .{ .merge, .write })` | Merge and write in one call |
 | `merge.parseMarkers(text, options)` | The text and conflicts of marked text, one part at a time |
 | `patch.parse(gpa, text, options)` | The files and hunks of a unified patch, borrowing the text |
+| `patch.gitHeader(arena, file, options)` | What git's lines before a file's hunks say, in fields |
+| `patch.write(w, patch, options)`, `patch.writeFile` | A patch as it was read, or as it was changed, forwards or reversed |
+| `patch.writeName(w, name, options)`, `patch.readName` | A file name in git's quoting |
 | `patch.apply(gpa, w, base, file, options, results)` | The base with one file's hunks applied, and each hunk's result |
 | `patch.scanHunk(text, options)` | One hunk checked and measured in place, in either dialect |
 | `patch.HunkLines` | The lines of a scanned hunk, one at a time, allocating nothing |
@@ -349,7 +405,7 @@ Every text given to a diff or a merge, and the base given to `patch.apply`, is u
 4 GiB, and the texts of one call hold fewer than 2^32 lines between them; anything
 larger is `error.InputTooLarge`. Past that, a diff, merge or refinement fails only
 with `error.OutOfMemory`, or with `error.Canceled` when it was given an `io`;
-`patch.parse` and `patch.apply` have errors of their own, named in their error sets.
+the calls in `patch` have errors of their own, named in their error sets.
 
 There is one module, `parallax`, and its concerns are namespaces of it:
 `parallax.diff`, `parallax.merge`, `parallax.patch`, `parallax.interner`,
@@ -368,14 +424,15 @@ never sees them.
 
 ## Scope
 
-- No git headers (`diff --git`, `index`), funcname drivers, colour or
-  `--word-diff`: those are git's policy, built on top.
+- No header written from a repository's state, no funcname drivers and no colour:
+  those are git's policy, built on top.
 - No binary rule: any bytes diff and merge, NUL included. Deciding that a file is
   binary is the caller's.
 - No rename or copy similarity, no directory diff and no binary deltas.
 - No wall-clock deadline: `max_work` is the reproducible cap.
-- No git apply rules: extended headers, binary patches, `--3way` and whitespace
-  fixing are git's, layered on the header lines `patch.parse` keeps.
+- No files: `patch.apply` applies hunks to a text. Moving and creating files, checking
+  object names, binary data and whitespace fixing are git's, layered on what
+  `patch.gitHeader` reads.
 - No structural (syntax-tree) diff or merge.
 
 ## Platforms
@@ -424,7 +481,7 @@ regions cover our side in order, an unchanged side gives the other, the markers
 read back give each side's lines and resolution, and the merge over interned
 lines gives the same regions. A written patch parses back to its hunks and
 applies forwards and backwards with no reversed hint, the parse takes any bytes,
-failing only with its own errors, and marked text of any shape reads back as
+failing only with its own errors, what it reads is written back byte for byte, and marked text of any shape reads back as
 parts that tile it. A warm workspace is counted to make no allocation, every
 allocation failure is survived without a leak, the adversarial workloads are
 held to recorded work units and scripts, a stop flag raised before or during a

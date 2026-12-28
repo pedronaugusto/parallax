@@ -563,6 +563,7 @@ pub fn patchOne(_: void, case: *shakedown.Case) !void {
         try expect.equal(h.old_len, old_lines);
         try expect.equal(h.new_len, new_lines);
     }
+    try expectWrittenAgain(p, written.written());
     for ([_]bool{ false, true }) |reverse| {
         var out: std.Io.Writer.Allocating = .init(gpa);
         defer out.deinit();
@@ -574,14 +575,52 @@ pub fn patchOne(_: void, case: *shakedown.Case) !void {
     }
 }
 
+/// A patch written again is the text it was parsed from, and one reversed
+/// twice says what it said.
+fn expectWrittenAgain(p: parallax.patch.Patch, text: []const u8) !void {
+    const gpa = std.testing.allocator;
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try parallax.patch.write(&out.writer, p, .{});
+    try std.testing.expectEqualStrings(text, out.written());
+    out.clearRetainingCapacity();
+    parallax.patch.write(&out.writer, p, .{ .reverse = true }) catch |err| switch (err) {
+        error.IrreversibleHeader => return,
+        else => |other| return other,
+    };
+    var back = try parallax.patch.parse(gpa, out.written(), .{});
+    defer back.deinit();
+    var twice: std.Io.Writer.Allocating = .init(gpa);
+    defer twice.deinit();
+    try parallax.patch.write(&twice.writer, back, .{ .reverse = true });
+    var again = try parallax.patch.parse(gpa, twice.written(), .{});
+    defer again.deinit();
+    try expect.equal(p.files.len, again.files.len);
+    for (p.files, again.files) |want, got| {
+        try expect.equal(want.old_name == null, got.old_name == null);
+        if (want.old_name) |name| try std.testing.expectEqualStrings(name, got.old_name.?);
+        if (want.new_name) |name| try std.testing.expectEqualStrings(name, got.new_name.?);
+        try expect.equal(want.header.len, got.header.len);
+        for (want.header, got.header) |a, b| try std.testing.expectEqualStrings(a, b);
+        try expect.equal(want.hunks.len, got.hunks.len);
+        for (want.hunks, got.hunks) |a, b| {
+            try expect.equal([4]u32{ a.old_start, a.old_len, a.new_start, a.new_len }, [4]u32{ b.old_start, b.old_len, b.new_start, b.new_len });
+            try std.testing.expectEqualStrings(a.heading, b.heading);
+            try expect.equal(a.lines.len, b.lines.len);
+        }
+    }
+}
+
 /// Patch-shaped bytes: the parse returns a patch or one of its own errors,
-/// and every hunk it returns holds the lines its header counts.
+/// every hunk it returns holds the lines its header counts, and it is written
+/// as it was read.
 pub fn parseOne(_: void, case: *shakedown.Case) !void {
     const s = case.source;
     const syntax = [_][]const u8{
-        "--- a/f\n", "+++ b/f\n",                      "@@ -1,2 +1 @@\n",      "@@ -0,0 +1 @@ h\n", "@@ -1 +1,2 @@\n", " a\n", "-b\n",
-        "+c\n",      "\\ No newline at end of file\n", "diff --git a/f b/f\n", "\n",                "x\n",             "@@ -", "+++ ",
-        "--- ",
+        "--- a/f\n",         "+++ b/f\n",                      "@@ -1,2 +1 @@\n",      "@@ -0,0 +1 @@ h\n", "@@ -1 +1,2 @@\n", " a\n", "-b\n",
+        "+c\n",              "\\ No newline at end of file\n", "diff --git a/f b/f\n", "\n",                "x\n",             "@@ -", "+++ ",
+        "--- ",              "\\\r\n",                         "\tt\n",                "rename from f\n",   "rename to g\n",   "\r\n", "old mode 100644\n",
+        "new mode 100755\n", "index 1..2\n",                   "@@ -1,0 +1 @@\r\n",    "-- \n",
     };
     const fragments = try gen.slice(s, []const u8, struct {
         fn draw(source: *shakedown.Source) []const u8 {
@@ -604,6 +643,15 @@ pub fn parseOne(_: void, case: *shakedown.Case) !void {
         error.OutOfMemory => return err,
     };
     defer p.deinit();
+    try expectWrittenAgain(p, buf[0..len]);
+    for (p.files) |f| {
+        var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+        defer arena.deinit();
+        _ = parallax.patch.gitHeader(arena.allocator(), f, .{ .strip = @intCast(gen.intRange(s, usize, 0, 2)) }) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => {},
+        };
+    }
     for (p.files) |f| for (f.hunks) |h| {
         var old_lines: u32 = 0;
         var new_lines: u32 = 0;
