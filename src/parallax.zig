@@ -79,6 +79,9 @@ pub const WordPiece = diff.WordPiece;
 pub const WordError = diff.WordError;
 /// Write one piece of a word diff plainly.
 pub const writeWord = diff.writeWord;
+/// The lines that moved within a diff or between several, as git's
+/// --color-moved finds them.
+pub const Moved = diff.Moved;
 /// An equivalence class, distinct from a sequence position.
 pub const ClassId = diff.ClassId;
 /// The number of classes in an interning domain.

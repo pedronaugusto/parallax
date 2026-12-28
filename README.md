@@ -152,6 +152,30 @@ std.debug.assert(std.mem.eql(u8, out.written(), "@@ -1 +1 @@\nthe [-cat-]{+old d
 ```
 <!-- END GENERATED -->
 
+Lines that moved, marked in the order they are written:
+
+<!-- BEGIN GENERATED zig build docs -- moved -->
+```zig
+const parallax = @import("parallax");
+
+var differ: parallax.Differ = .init(gpa);
+defer differ.deinit();
+const diff = try differ.lines(
+    "first(one, two, three, four);\nkept\n",
+    "kept\nfirst(one, two, three, four);\n",
+    .{},
+);
+var moved: parallax.Moved = .init(gpa);
+defer moved.deinit();
+// Every diff that is written, with the hunks it is written with.
+try moved.addDiff(diff, .{}, .{});
+const marks = try moved.find(.{});
+// The first line written is the removed one, and it went to the second.
+std.debug.assert(marks.len == 2);
+std.debug.assert(marks[0].counterpart == 1);
+```
+<!-- END GENERATED -->
+
 A patch parses into files and hunks, and applies where its text is found:
 
 <!-- BEGIN GENERATED zig build docs -- patch -->
@@ -344,6 +368,17 @@ each piece. `Tokens.spaced` makes the words git makes; any other cut stands for 
 say here. A context's `paint` is handed the file and hunk lines, and its `paintWord`
 every piece with its marks, to colour or to replace.
 
+### Moved lines
+
+`Moved` finds what `git diff --color-moved` finds: removed lines that were added again
+elsewhere. Add the diffs that are written, all files of them, and `find` gives a mark for
+each `-` and `+` line in the order they are written: the line it went to or came from,
+whether it is in the other of two blocks side by side (git's alternative colour), and
+whether it is one git would dim. A block has to hold twenty letters and digits, as in
+git; `every_line` is git's `plain`. Lines are the same under a comparison
+(`--color-moved-ws`), or when a whole block was indented by one amount. A text of one
+line over and over takes quadratic time, as in git: `max_work`, `stop` and `io` bound it.
+
 ### Side by side
 
 `Differ.rows` walks a hunk of a line diff, or all of it (`diff.whole()`), as rows: the
@@ -449,6 +484,7 @@ marker alone on its line, which `write` writes for an empty label.
 | `differ.refine(diff, change, options, cut)` | The changed and unchanged spans inside one change |
 | `differ.tokens(old, new, options, cut)` | The same for two whole texts: a diff by word, character or the caller's tokens |
 | `differ.rows(diff, hunk, options, cut)` | A hunk or a whole diff side by side, row by row, with the spans of both lines |
+| `Moved` | The removed lines that were added elsewhere: `addDiff`, `addLine`, `addBreak`, then `find(options)` for a mark a line |
 | `Interner(T, Context)` | Dense ids for any type: `intern`, `internSlice`, `classes`, `get`, `rehash`, `clear` |
 | `diffLines(gpa, old, new, options)` | A one-shot diff that owns its memory |
 | `diff.stat()`, `diff.ratio()` | Lines added and removed; the matched share of both sides |
@@ -527,7 +563,9 @@ lines. git's rerere is the reference for reading markers back: 680 marked texts
 (git merge-file's in every style and three marker sizes, malformed, nested and
 random ones) must parse, or fail, as rerere parses them, conflict for conflict.
 360 word diffs from git 2.56 (`testdata/git-2.56/`), plain and porcelain, by git's words
-and by a regex's, must come out byte for byte.
+and by a regex's, must come out byte for byte, and in 400 more diffs, of one file and of
+two, the moved lines must be marked as its `--color-moved` colours them, in three modes
+and under its whitespace flags.
 GNU patch 2.8 is the reference for applying: 488 applications captured from it
 (`testdata/gnu-patch-2.8/`) cover offsets, fuzz, reverse and rejected hunks, and
 400 more in its batch mode the patches it takes for reversed or already applied;

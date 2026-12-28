@@ -188,7 +188,7 @@ diff together and over the lines as they are printed, so a `Moved` is filled wit
 number of diffs, through the same writer the caller prints with, and its marks are in
 the order the `-` and `+` lines are written. One mark holds what git's modes tell apart:
 `zebra` is `alternative`, `dimmed-zebra` is `dimmed`, `blocks` is the mark without either,
-and only `plain`, which takes blocks of any length, is another search. What git does not
+and only `plain`, which takes every line by itself, is another search (`every_line`). What git does not
 say, where a line came from, is known once a block ends and is in the mark as well.
 Which lines count as the same is a comparison or an indentation moved as a whole, never
 both, as git refuses the two together. A short block is searched again from its second

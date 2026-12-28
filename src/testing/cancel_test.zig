@@ -205,3 +205,23 @@ test "applying a patch asks before each search whether its task is canceled" {
         }
     }
 }
+
+test "moved lines, rows and a word diff end when their task is canceled" {
+    const gpa = std.testing.allocator;
+    var canceled: Limited = .init(std.testing.io, .{ .limit = 1 });
+    var moved: parallax.Moved = .init(gpa);
+    defer moved.deinit();
+    try moved.addLine(.old, "a\n");
+    try moved.addLine(.new, "a\n");
+    try expect.failure(error.Canceled, moved.find(.{ .io = canceled.io() }));
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    // Every word on both sides and none alike at an end, so Myers searches.
+    const diff = try d.lines("a b c a\n", "b a a c\n", .{});
+    canceled = .init(std.testing.io, .{ .limit = 1 });
+    var it = d.rows(diff, diff.whole(), .{ .io = canceled.io() }, parallax.Tokens.words);
+    try expect.failure(error.Canceled, it.next());
+    canceled = .init(std.testing.io, .{ .limit = 1 });
+    var discard: std.Io.Writer.Discarding = .init(&.{});
+    try expect.failure(error.Canceled, parallax.writeWords(&discard.writer, &d, diff, .{ .io = canceled.io() }, parallax.Tokens.words, .{}));
+}

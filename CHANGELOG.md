@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Refined.changes`: what a refinement found as edits in byte offsets, beside the spans.
 - `Differ.rows`: a hunk or, with `Diff.whole`, all of a diff side by side, as numbers of the lines that stand beside each other and the spans that differ in both.
 - `writeWords`: a diff as `git diff --word-diff` prints it, plain or porcelain, by any cut, with a `paintWord` for a caller's colours.
+- `Moved`: the lines that moved within a diff or between files, as `git diff --color-moved` marks them, and where each went.
 - `patch.gitHeader`: the lines git writes before a file's hunks in fields, and the halves of a binary patch, read and refused as `git apply` does.
 - `patch.writeName` and `patch.readName`: git's quoting of file names.
 - `patch.ApplyOptions.endings`: a patch over a base of other line endings, whose own endings stay.

@@ -85,6 +85,9 @@ pub const WordPiece = words.WordPiece;
 pub const WordError = words.WordError;
 /// Write one piece of a word diff plainly.
 pub const writeWord = words.writeWord;
+/// The lines that moved within a diff or between several, as git's
+/// --color-moved finds them.
+pub const Moved = @import("Moved.zig");
 /// An equivalence class, distinct from a sequence position.
 pub const ClassId = interner.ClassId;
 /// The number of classes in an interning domain.
@@ -181,6 +184,7 @@ test {
     _ = @import("refine.zig");
     _ = rows;
     _ = words;
+    _ = Moved;
     _ = @import("cleanup.zig");
     _ = @import("flags.zig");
     _ = @import("myers.zig");

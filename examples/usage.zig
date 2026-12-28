@@ -20,6 +20,7 @@ pub fn main(init: std.process.Init) !void {
     try refining(gpa);
     try beside(gpa);
     try wording(gpa);
+    try moving(gpa);
     try patching(gpa);
     try reversing(gpa);
 }
@@ -108,6 +109,26 @@ fn wording(gpa: std.mem.Allocator) !void {
     try parallax.writeWords(&out.writer, &differ, diff, .{}, parallax.Tokens.spaced, .{});
     std.debug.assert(std.mem.eql(u8, out.written(), "@@ -1 +1 @@\nthe [-cat-]{+old dog+} sat\n"));
     // --- README:words ---
+}
+
+fn moving(gpa: std.mem.Allocator) !void {
+    // --- README:moved ---
+    var differ: parallax.Differ = .init(gpa);
+    defer differ.deinit();
+    const diff = try differ.lines(
+        "first(one, two, three, four);\nkept\n",
+        "kept\nfirst(one, two, three, four);\n",
+        .{},
+    );
+    var moved: parallax.Moved = .init(gpa);
+    defer moved.deinit();
+    // Every diff that is written, with the hunks it is written with.
+    try moved.addDiff(diff, .{}, .{});
+    const marks = try moved.find(.{});
+    // The first line written is the removed one, and it went to the second.
+    std.debug.assert(marks.len == 2);
+    std.debug.assert(marks[0].counterpart == 1);
+    // --- README:moved ---
 }
 
 fn patching(gpa: std.mem.Allocator) !void {
