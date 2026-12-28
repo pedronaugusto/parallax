@@ -48,9 +48,10 @@ pub const MergeError = error{ OutOfMemory, WriteFailed, InputTooLarge, InvalidRe
 /// Write `base` with `file`'s hunks applied, and those that do not apply
 /// merged, with conflict markers where the text and the patch disagree.
 /// Returns the conflicts written as markers. Every line of the base that no
-/// hunk removes is in what is written. `results`, one per hunk, is filled
-/// when given; one with another number of slots is `error.InvalidResults`,
-/// before anything is written.
+/// hunk removes is in what is written, unless `write.resolve` is `theirs`,
+/// which leaves out the text's side of a conflict. `results`, one per hunk,
+/// is filled when given; one with another number of slots is
+/// `error.InvalidResults`, before anything is written.
 ///
 /// A hunk that does not apply is merged where the lines it changes are,
 /// else where the context before or after them is, each the nearest to where
