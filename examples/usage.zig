@@ -22,6 +22,7 @@ pub fn main(init: std.process.Init) !void {
     try wording(gpa);
     try moving(gpa);
     try patching(gpa);
+    try mergingPatch(gpa);
     try reversing(gpa);
 }
 
@@ -153,6 +154,38 @@ fn patching(gpa: std.mem.Allocator) !void {
     std.debug.assert(std.mem.eql(u8, out.written(), "zero\none\ntwo\nTHREE\nfour\n"));
     std.debug.assert(results[0].applied.offset == 1);
     // --- README:patch ---
+}
+
+fn mergingPatch(gpa: std.mem.Allocator) !void {
+    // --- README:patch-merge ---
+    const text =
+        \\--- a/notes.txt
+        \\+++ b/notes.txt
+        \\@@ -1,3 +1,3 @@
+        \\ one
+        \\-two
+        \\+TWO
+        \\ three
+        \\
+    ;
+    var patch = try parallax.patch.parse(gpa, text, .{});
+    defer patch.deinit();
+    // The line the hunk changes was changed here too.
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    const conflicts = try parallax.patch.merge(gpa, &out.writer, "one\n2\nthree\n", patch.files[0], .{}, null);
+    std.debug.assert(conflicts == 1);
+    std.debug.assert(std.mem.eql(u8, out.written(),
+        \\one
+        \\<<<<<<< ours
+        \\2
+        \\=======
+        \\TWO
+        \\>>>>>>> theirs
+        \\three
+        \\
+    ));
+    // --- README:patch-merge ---
 }
 
 fn reversing(gpa: std.mem.Allocator) !void {

@@ -225,3 +225,24 @@ test "moved lines, rows and a word diff end when their task is canceled" {
     var discard: std.Io.Writer.Discarding = .init(&.{});
     try expect.failure(error.Canceled, parallax.writeWords(&discard.writer, &d, diff, .{ .io = canceled.io() }, parallax.Tokens.words, .{}));
 }
+
+test "a hunk being merged asks whether its task is canceled, in its searches and its merge" {
+    const gpa = std.testing.allocator;
+    var p = try parallax.patch.parse(gpa, "--- a\n+++ b\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n", .{});
+    defer p.deinit();
+    var limit: usize = 1;
+    while (true) : (limit += 1) {
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        var layer: Limited = .init(std.testing.io, .{ .limit = limit });
+        const merged = parallax.patch.merge(gpa, &out.writer, "a\n2\nc\n", p.files[0], .{ .apply = .{ .io = layer.io() } }, null);
+        if (layer.state.count < limit) {
+            try expect.equal(@as(u32, 1), try merged);
+            break;
+        }
+        try expect.failure(error.Canceled, merged);
+    }
+    // One for the hunk as it stands, one for its line, its context before and
+    // its context after.
+    try std.testing.expect(limit > 4);
+}

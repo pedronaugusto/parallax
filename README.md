@@ -204,6 +204,42 @@ std.debug.assert(results[0].applied.offset == 1);
 ```
 <!-- END GENERATED -->
 
+A hunk that does not apply can be merged instead of left out:
+
+<!-- BEGIN GENERATED zig build docs -- patch-merge -->
+```zig
+const parallax = @import("parallax");
+
+const text =
+    \\--- a/notes.txt
+    \\+++ b/notes.txt
+    \\@@ -1,3 +1,3 @@
+    \\ one
+    \\-two
+    \\+TWO
+    \\ three
+    \\
+;
+var patch = try parallax.patch.parse(gpa, text, .{});
+defer patch.deinit();
+// The line the hunk changes was changed here too.
+var out: std.Io.Writer.Allocating = .init(gpa);
+defer out.deinit();
+const conflicts = try parallax.patch.merge(gpa, &out.writer, "one\n2\nthree\n", patch.files[0], .{}, null);
+std.debug.assert(conflicts == 1);
+std.debug.assert(std.mem.eql(u8, out.written(),
+    \\one
+    \\<<<<<<< ours
+    \\2
+    \\=======
+    \\TWO
+    \\>>>>>>> theirs
+    \\three
+    \\
+));
+```
+<!-- END GENERATED -->
+
 A patch of git's reads in fields, and any patch is written back, or reversed:
 
 <!-- BEGIN GENERATED zig build docs -- git-patch -->
@@ -448,6 +484,15 @@ A base with `\r\n` at its line ends and a patch without, or the other way round,
 base's line before it does. In a file of one style that is what `git apply` leaves
 where git converts line endings.
 
+`patch.merge` applies the same way, and merges a hunk that does not apply: its old
+lines, the text's lines where it would go and its new lines are a three-way merge, with
+the merge's styles, levels, labels and marker size. The place is where the lines it
+changes are, else where the context before or after them is, each the nearest to where
+it was stated, else that line. A text that already has the change is left as it is, and
+a patch that creates a file that is there conflicts with all of it. It returns the
+number of conflicts, and `results` says of each hunk whether it applied or was merged.
+GNU patch has this as `--merge`; the merge here is git's.
+
 ### Merge styles and levels
 
 | `Level` | git | |
@@ -500,6 +545,7 @@ marker alone on its line, which `write` writes for an empty label.
 | `patch.write(w, patch, options)`, `patch.writeFile` | A patch as it was read, or as it was changed, forwards or reversed |
 | `patch.writeName(w, name, options)`, `patch.readName` | A file name in git's quoting |
 | `patch.apply(gpa, w, base, file, options, results)` | The base with one file's hunks applied, and each hunk's result |
+| `patch.merge(gpa, w, base, file, options, results)` | The same with the hunks that do not apply merged, and the number of conflicts left as markers |
 | `patch.scanHunk(text, options)` | One hunk checked and measured in place, in either dialect |
 | `patch.HunkLines` | The lines of a scanned hunk, one at a time, allocating nothing |
 
@@ -535,6 +581,8 @@ never sees them.
 - No files: `patch.apply` applies hunks to a text. Moving and creating files, checking
   object names, binary data and whitespace fixing are git's, layered on what
   `patch.gitHeader` reads.
+- No place guessed by likeness for a hunk: one is found by its lines, less the context
+  `fuzz` lets go, or it is refused or merged.
 - No structural (syntax-tree) diff or merge.
 
 ## Platforms
@@ -589,7 +637,8 @@ read back give each side's lines and resolution, and the merge over interned
 lines gives the same regions. A written patch parses back to its hunks and
 applies forwards and backwards with no reversed hint, the parse takes any bytes,
 failing only with its own errors, what it reads is written back byte for byte, and marked text of any shape reads back as
-parts that tile it. A warm workspace is counted to make no allocation, every
+parts that tile it. A patch merged into any text leaves as many conflicts as its markers
+read back. Every line said to have moved has its counterpart on the other side. A warm workspace is counted to make no allocation, every
 allocation failure is survived without a leak, the adversarial workloads are
 held to recorded work units and scripts, a stop flag raised before or during a
 diff ends it with a script that applies, and the deep inputs run on a 64 KiB

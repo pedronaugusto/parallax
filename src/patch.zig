@@ -1,6 +1,7 @@
 //! Unified patches: `parse` reads one, with any number of files, `write`
 //! writes it, as it was or reversed, and `apply` applies one file's hunks to
-//! a text with GNU patch's rules for offset and fuzz. The lines git writes
+//! a text with GNU patch's rules for offset and fuzz, `merge` doing the same with
+//! conflict markers for what does not apply. The lines git writes
 //! before a file's hunks are kept as they are, and `gitHeader` reads them in
 //! fields; finding the files, checking them against the names of their
 //! contents and moving them are the caller's.
@@ -10,6 +11,7 @@ const hunk = @import("patch/hunk.zig");
 const name = @import("patch/name.zig");
 const git = @import("patch/git.zig");
 const writer = @import("patch/write.zig");
+const merger = @import("patch/merge.zig");
 
 /// One line of a hunk: context, removed or added.
 pub const Line = types.Line;
@@ -31,6 +33,8 @@ pub const ApplyOptions = types.ApplyOptions;
 pub const Endings = types.Endings;
 /// What `apply` does with a hunk that does not apply.
 pub const Rejects = types.Rejects;
+/// Where a hunk applied.
+pub const Applied = types.Applied;
 /// What became of one hunk.
 pub const HunkResult = types.HunkResult;
 /// Why `apply` stopped.
@@ -86,6 +90,15 @@ pub const QuotedName = name.Quoted;
 pub const NameOptions = name.NameOptions;
 /// Write a text with one file's hunks applied.
 pub const apply = @import("patch/apply.zig").apply;
+/// The same, with the hunks that do not apply merged into the text and
+/// conflict markers where they disagree with it.
+pub const merge = merger.merge;
+/// How `merge` applies, merges and writes.
+pub const MergeOptions = merger.MergeOptions;
+/// What became of one hunk in a `merge`.
+pub const MergeResult = merger.MergeResult;
+/// Why `merge` stopped.
+pub const MergeError = merger.MergeError;
 
 test {
     _ = name;
@@ -94,4 +107,5 @@ test {
     _ = writer;
     _ = @import("patch/parse.zig");
     _ = @import("patch/apply.zig");
+    _ = merger;
 }

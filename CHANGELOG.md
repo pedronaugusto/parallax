@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Differ.refine` takes how the lines are cut as its last argument, and `diff.RefineOptions.tokens` (`parallax.RefineOptions.tokens`) is gone: write `differ.refine(diff, change, .{}, parallax.Tokens.words)`, `Tokens.words` being what the default was.
 - `diff.Refined` (`parallax.Refined`) has a new field, `changes`.
 - `diff.Tokens` (`parallax.Tokens`) has a new member, `spaced`.
+- `patch.HunkResult.applied` holds a `patch.Applied`, a type that had no name before; its fields are the same.
+- `Differ.row_buffers` is a new private field.
 
 ### Added
 
@@ -25,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `patch.gitHeader`: the lines git writes before a file's hunks in fields, and the halves of a binary patch, read and refused as `git apply` does.
 - `patch.writeName` and `patch.readName`: git's quoting of file names.
 - `patch.ApplyOptions.endings`: a patch over a base of other line endings, whose own endings stay.
+- `patch.merge`: a patch applied with the hunks that do not apply merged into the text, and conflict markers in the merge's styles where they disagree with it.
 - `Lines.endsCrlf`: whether a line ends in a carriage return and a newline, as git tells it.
 - `patch.write` and `patch.writeFile`: a parsed patch byte for byte as it was, one a caller changed or built, and either of them reversed as `git diff -R` prints it. `patch.File.raw`, `patch.Hunk.raw` and `patch.Patch.trailer` are the text each part was parsed from.
 

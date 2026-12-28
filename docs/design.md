@@ -332,7 +332,15 @@ once more, by the lines it changes, then by the context before them, then by the
 after, each nearest to where it was stated, and is where it was stated when none is
 there. It is a function of its own so that a program that only applies does not hold a
 merge. A new file's patch over a text that exists merges as two files added under one
-name, with an empty base.
+name, with an empty base. What the merge takes from the text at either end stays the
+text's, so the hunks after it still find the lines there. Lines put where there are none,
+by a hunk refused for its order, are a conflict with nothing on the other side: a merge
+would have no reason to refuse them, and the patch was refused.
+
+A hunk is not looked for by likeness, by the share of characters it has in common with a
+place. Such a search always has a best place, and says of a wrong one only a number;
+people take a patch tool that works as git's does for being right or refusing. What fuzz
+and a merge do not settle is refused, or shown as a conflict.
 
 ## Validation contract
 

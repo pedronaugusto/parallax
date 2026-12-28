@@ -23,9 +23,10 @@ const Hunk = types.Hunk;
 
 /// One line of the text a hunk looks for, with its hash once the base's
 /// lines have theirs (`State.hashes`), else 0.
-const Pattern = struct { text: []const u8, hash: u64 };
+pub const Pattern = struct { text: []const u8, hash: u64 };
 
-const State = struct {
+/// One apply under way: what `apply` and the merge of refused hunks share.
+pub const State = struct {
     gpa: Allocator,
     w: *Io.Writer,
     base: Lines,
@@ -55,7 +56,7 @@ const State = struct {
     /// Pairs of lines compared, which the tests read.
     compared: u64 = 0,
 
-    fn init(gpa: Allocator, w: *Io.Writer, base: Lines, options: types.ApplyOptions) State {
+    pub fn init(gpa: Allocator, w: *Io.Writer, base: Lines, options: types.ApplyOptions) State {
         var s: State = .{ .gpa = gpa, .w = w, .base = base, .options = options, .compare = options.compare, .ends_differ = false };
         if (options.endings == .base and !options.compare.whitespace.any()) {
             s.compare.whitespace.cr_at_eol = true;
@@ -64,14 +65,14 @@ const State = struct {
         return s;
     }
 
-    fn deinit(s: *State) void {
+    pub fn deinit(s: *State) void {
         if (s.hashes) |hashes| s.gpa.free(hashes);
         s.pattern.deinit(s.gpa);
         s.pattern_back.deinit(s.gpa);
         s.borders.deinit(s.gpa);
     }
 
-    fn inputLines(s: *const State) i64 {
+    pub fn inputLines(s: *const State) i64 {
         return s.base.len();
     }
 
@@ -114,7 +115,7 @@ const State = struct {
     /// later of two as near; null for none. `lo` is 1 or more, and at `hi`
     /// `wanted` ends within the base. `wanted` is lines of one of the
     /// state's own patterns.
-    fn nearest(s: *State, wanted: []const Pattern, guess: i64, lo: i64, hi: i64) Allocator.Error!?i64 {
+    pub fn nearest(s: *State, wanted: []const Pattern, guess: i64, lo: i64, hi: i64) Allocator.Error!?i64 {
         if (lo > hi) return null;
         // Where most hunks are.
         const first = std.math.clamp(guess, lo, hi);
@@ -164,7 +165,7 @@ const State = struct {
 
     /// GNU patch's `locate_hunk`: the 1-based base line the pattern's first
     /// line goes on, or 0.
-    fn locate(s: *State, pat: []const Pattern, shape: Shape, fuzz: i64) types.ApplyError!i64 {
+    fn locate(s: *State, pat: []const Pattern, shape: Shape, fuzz: i64) SearchError!i64 {
         if (s.options.io) |io| try io.checkCancel();
         const first = shape.first;
         const prefix_context = shape.prefix_context;
@@ -219,7 +220,8 @@ const State = struct {
         return @abs(shift) <= cap;
     }
 
-    fn write(s: *State, text: []const u8) Io.Writer.Error!void {
+    /// Write whole lines, the last of which may lack its newline.
+    pub fn write(s: *State, text: []const u8) Io.Writer.Error!void {
         if (text.len == 0) return;
         try s.startLine();
         try s.w.writeAll(text);
@@ -244,7 +246,7 @@ const State = struct {
 
     /// Whether the base's line before the one that comes next ends in a
     /// carriage return and a newline; null where the patch's endings stay.
-    fn baseCrlf(s: *const State) ?bool {
+    pub fn baseCrlf(s: *const State) ?bool {
         if (s.options.endings == .patch or s.base.len() == 0) return null;
         const before = std.math.clamp(s.frozen, 1, s.inputLines());
         return s.base.endsCrlf(@intCast(before - 1)); // safe: a line of the base
@@ -253,7 +255,7 @@ const State = struct {
     /// Write the base's lines up to and including 1-based line `last`, in
     /// one piece: only the base's last line can lack its newline. Past the
     /// base's end there is nothing to write.
-    fn copyTill(s: *State, last: i64) Io.Writer.Error!void {
+    pub fn copyTill(s: *State, last: i64) Io.Writer.Error!void {
         if (last <= s.frozen) return;
         const end = @min(last, s.inputLines());
         if (s.frozen < end) try s.write(s.base.span(@intCast(s.frozen), @intCast(end - s.frozen)));
@@ -266,20 +268,20 @@ fn whole(line: []const u8) bool {
     return line.len != 0 and line[line.len - 1] == '\n';
 }
 
-fn removes(kind: Line.Kind, reverse: bool) bool {
+pub fn removes(kind: Line.Kind, reverse: bool) bool {
     return kind == if (reverse) Line.Kind.added else Line.Kind.removed;
 }
 
-fn adds(kind: Line.Kind, reverse: bool) bool {
+pub fn adds(kind: Line.Kind, reverse: bool) bool {
     return kind == if (reverse) Line.Kind.removed else Line.Kind.added;
 }
 
 /// Where a hunk says it goes, and how much context it has at each end.
-const Shape = struct { first: i64, prefix_context: i64, suffix_context: i64 };
+pub const Shape = struct { first: i64, prefix_context: i64, suffix_context: i64 };
 
 /// The lines a hunk looks for when applied forwards or `reverse`, into
 /// `pattern`, and where it says they are.
-fn prepare(s: *State, pattern: *std.ArrayList(Pattern), h: Hunk, reverse: bool) Allocator.Error!Shape {
+pub fn prepare(s: *State, pattern: *std.ArrayList(Pattern), h: Hunk, reverse: bool) Allocator.Error!Shape {
     pattern.clearRetainingCapacity();
     var prefix_context: i64 = -1;
     var context: i64 = 0;
@@ -302,15 +304,18 @@ fn prepare(s: *State, pattern: *std.ArrayList(Pattern), h: Hunk, reverse: bool) 
     };
 }
 
+/// What looking for a hunk can fail with.
+pub const SearchError = error{ OutOfMemory, Canceled };
+
 /// Where a hunk goes, 1-based and past the base's end where it says so, and
 /// what is reported of it.
-const Found = struct { where: i64, result: types.HunkResult };
+pub const Found = struct { where: i64, result: types.HunkResult };
 
 /// Look for one hunk, or say it does not apply. With `hint`, a hunk that does
 /// not apply at some fuzz is looked for at that fuzz the other way round
 /// too, as GNU patch does for a file's first hunk, and finding it there
 /// sets `hint`. The probe moves nothing: the hunk goes on as given.
-fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) types.ApplyError!?Found {
+pub fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) SearchError!?Found {
     const reverse = s.options.reverse;
     const shape = try prepare(s, &s.pattern, h, reverse);
     // The other way round, read only when there is a hint to give.
@@ -340,7 +345,7 @@ fn hunk(s: *State, h: Hunk, nonexistent: bool, hint: ?*bool) types.ApplyError!?F
 }
 
 /// Write the hunk found at 1-based base line `where`.
-fn emit(s: *State, h: Hunk, where: i64) Io.Writer.Error!void {
+pub fn emit(s: *State, h: Hunk, where: i64) Io.Writer.Error!void {
     const reverse = s.options.reverse;
     var old: i64 = 1;
     for (h.lines) |line| {

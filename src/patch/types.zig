@@ -137,21 +137,24 @@ pub const ApplyOptions = struct {
     io: ?std.Io = null,
 };
 
+/// Where a hunk applied.
+pub const Applied = struct {
+    /// 0-based line of the base where the hunk's old lines start, and
+    /// where its lines go when it has none: at most the number of the
+    /// base's lines, which is its end.
+    at: u32,
+    /// Lines from where the hunk said it was, counting what the hunks
+    /// before it moved, as GNU patch reports it. A hunk with no old
+    /// lines is not looked for: it takes the offset of the hunks before
+    /// it, whether or not that leaves it past the base's end.
+    offset: i64,
+    /// Context lines ignored at each end.
+    fuzz: u8,
+};
+
 /// What became of one hunk.
 pub const HunkResult = union(enum) {
-    applied: struct {
-        /// 0-based line of the base where the hunk's old lines start, and
-        /// where its lines go when it has none: at most the number of the
-        /// base's lines, which is its end.
-        at: u32,
-        /// Lines from where the hunk said it was, counting what the hunks
-        /// before it moved, as GNU patch reports it. A hunk with no old
-        /// lines is not looked for: it takes the offset of the hunks before
-        /// it, whether or not that leaves it past the base's end.
-        offset: i64,
-        /// Context lines ignored at each end.
-        fuzz: u8,
-    },
+    applied: Applied,
     rejected,
 };
 
