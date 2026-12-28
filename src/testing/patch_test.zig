@@ -249,6 +249,118 @@ test "max_offset holds for a hunk stated before the end of the one before it" {
     try expect.equal(@as(i64, 3), results[1].applied.offset);
 }
 
+test "hunks out of order, or over one another, are refused one by one, and those that fit apply" {
+    const gpa = std.testing.allocator;
+    const base = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    const last = "@@ -8 +8 @@\n-h\n+H\n";
+    inline for (.{
+        // Changes a line above the hunk before it.
+        .{ "@@ -6 +6 @@\n-f\n+F\n", "@@ -2 +2 @@\n-b\n+B\n", "a\nb\nc\nd\ne\nF\ng\nH\n" },
+        // Adds lines there, which are not looked for.
+        .{ "@@ -6 +6 @@\n-f\n+F\n", "@@ -2,0 +3 @@\n+x\n", "a\nb\nc\nd\ne\nF\ng\nH\n" },
+        // Changes the same line.
+        .{ "@@ -3 +3 @@\n-c\n+C\n", "@@ -3 +3 @@\n-c\n+X\n", "a\nb\nC\nd\ne\nf\ng\nH\n" },
+        // Starts on the last line the hunk before it changed.
+        .{ "@@ -2,2 +2,2 @@\n-b\n-c\n+B\n+C\n", "@@ -3,2 +3,2 @@\n-c\n-d\n+X\n+D\n", "a\nB\nC\nd\ne\nf\ng\nH\n" },
+        // Held to the start of the file, where the first line has been changed and counts as its context.
+        .{ "@@ -1 +1 @@\n-a\n+A\n", "@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d\n", "A\nb\nc\nd\ne\nf\ng\nH\n" },
+    }) |c| {
+        var results: [3]parallax.patch.HunkResult = undefined;
+        const out = try applyText(gpa, base, c[0] ++ c[1] ++ last, .{ .rejects = .skip }, &results);
+        defer gpa.free(out);
+        try std.testing.expectEqualStrings(c[2], out);
+        try std.testing.expect(results[0] == .applied);
+        try expect.equal(parallax.patch.HunkResult.rejected, results[1]);
+        try expect.equal(parallax.patch.HunkResult{ .applied = .{ .at = 7, .offset = 0, .fuzz = 0 } }, results[2]);
+        try expect.failure(error.HunkFailed, applyText(gpa, base, c[0] ++ c[1] ++ last, .{}, &results));
+        try expect.equal(parallax.patch.HunkResult.rejected, results[1]);
+    }
+    // One that is found again further on is applied there, and one that only shares context with the hunk before it fits.
+    inline for (.{
+        .{ "a\nb\nc\na\n", "@@ -3 +3 @@\n-c\n+C\n@@ -1 +1 @@\n-a\n+A\n", "a\nb\nC\nA\n", 3 },
+        .{ "a\nb\nc\nd\n", "@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n@@ -3,2 +3,2 @@\n c\n-d\n+D\n", "a\nB\nc\nD\n", 0 },
+    }) |c| {
+        var results: [2]parallax.patch.HunkResult = undefined;
+        const out = try applyText(gpa, c[0], c[1], .{}, &results);
+        defer gpa.free(out);
+        try std.testing.expectEqualStrings(c[2], out);
+        try expect.equal(@as(i64, c[3]), results[1].applied.offset);
+    }
+}
+
+test "whatever the order of the hunks, what is written is the base with those that applied" {
+    const gpa = std.testing.allocator;
+    var prng: std.Random.DefaultPrng = .init(0x6f72646572);
+    const random = prng.random();
+    const names = [_][]const u8{ "a\n", "b\n", "c\n" };
+    var refused: usize = 0;
+    var fitted: usize = 0;
+    for (0..4000) |round| {
+        errdefer std.debug.print("round {d}\n", .{round});
+        var base_lines: [12][]const u8 = undefined;
+        const n = random.intRangeAtMost(usize, 0, base_lines.len);
+        for (base_lines[0..n]) |*line| line.* = names[random.uintLessThan(usize, names.len)];
+        const base = try std.mem.concat(gpa, u8, base_lines[0..n]);
+        defer gpa.free(base);
+
+        // Hunks at any lines, in any order: most of what they look for is what the base has there.
+        const reverse = random.boolean();
+        var lines: [4][6]parallax.patch.Line = undefined;
+        var hunks: [4]parallax.patch.Hunk = undefined;
+        for (&hunks, &lines) |*h, *held| {
+            const start = random.intRangeAtMost(u32, 0, 14);
+            const count = random.intRangeAtMost(usize, 1, held.len);
+            var old: u32 = 0;
+            var new: u32 = 0;
+            for (held[0..count]) |*line| {
+                const kind = random.enumValue(parallax.patch.Line.Kind);
+                const at = @max(start, 1) - 1 + if (reverse) new else old;
+                const there = if (at < n and random.uintLessThan(u8, 10) != 0) base_lines[at] else names[random.uintLessThan(usize, names.len)];
+                line.* = .{ .kind = kind, .text = there, .no_newline = false };
+                if (kind != .added) old += 1;
+                if (kind != .removed) new += 1;
+            }
+            h.* = .{ .old_start = start, .old_len = old, .new_start = start, .new_len = new, .heading = "", .lines = held[0..count] };
+        }
+        var results: [4]parallax.patch.HunkResult = undefined;
+        var out: std.Io.Writer.Allocating = .init(gpa);
+        defer out.deinit();
+        const file: parallax.patch.File = .{ .header = &.{}, .old_name = "a", .new_name = "a", .hunks = &hunks };
+        try parallax.patch.apply(gpa, &out.writer, base, file, .{ .fuzz = random.uintLessThan(u8, 3), .reverse = reverse, .rejects = .skip }, &results);
+
+        // Each hunk that applied, laid over the base where it says it went: never before a line another wrote.
+        var want: std.ArrayList(u8) = .empty;
+        defer want.deinit(gpa);
+        var written: usize = 0;
+        for (hunks, results) |h, result| {
+            if (result == .rejected) {
+                refused += 1;
+                continue;
+            }
+            fitted += 1;
+            var at: usize = result.applied.at;
+            for (h.lines) |line| {
+                const removed = line.kind == if (reverse) parallax.patch.Line.Kind.added else .removed;
+                if (line.kind == .context) {
+                    at += 1;
+                    continue;
+                }
+                try std.testing.expect(at >= written);
+                for (base_lines[written..at]) |kept| try want.appendSlice(gpa, kept);
+                written = at;
+                if (removed) {
+                    at += 1;
+                    written = at;
+                } else try want.appendSlice(gpa, line.text);
+            }
+        }
+        for (base_lines[@min(written, n)..n]) |kept| try want.appendSlice(gpa, kept);
+        try std.testing.expectEqualStrings(want.items, out.written());
+    }
+    // Both happen often.
+    try std.testing.expect(refused > 1000 and fitted > 1000);
+}
+
 test "a reversed or already applied patch is noticed where GNU patch notices it" {
     const gpa = std.testing.allocator;
     const c = try corpus.Corpus.parse(reversed_corpus);
