@@ -157,7 +157,8 @@ pub fn RowIterator(comptime Cut: type) type {
 pub fn begin(hunk: Hunk) [2]u32 {
     if (hunk.changes.len == 0) return .{ hunk.old_start, hunk.new_start };
     const first = hunk.changes[0];
-    aegis.assert.invariant(first.old_start >= hunk.old_start and first.new_start >= hunk.new_start, "a hunk holds its changes");
+    aegis.assert.invariant(first.old_start >= hunk.old_start, "a hunk holds its changes' old lines");
+    aegis.assert.invariant(first.new_start >= hunk.new_start, "a hunk holds its changes' new lines");
     const lead = @min(first.old_start - hunk.old_start, first.new_start - hunk.new_start);
     return .{ first.old_start - lead, first.new_start - lead };
 }

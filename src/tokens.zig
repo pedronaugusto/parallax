@@ -97,7 +97,9 @@ pub fn Cursor(comptime Cut: type) type {
         pub fn next(c: *@This()) ?Token {
             var t: Token = c.cut.next(c.text, c.at) orelse return null;
             if (Cut != Tokens) {
-                aegis.assert.invariant(t.start >= c.at and t.start < t.end and t.end <= c.text.len, "a cut's token holds a byte, lies in the text and starts where the cut was told to or after");
+                aegis.assert.invariant(t.start >= c.at, "a cut's token starts where the cut was told to, or after");
+                aegis.assert.invariant(t.start < t.end, "a cut's token holds a byte");
+                aegis.assert.invariant(t.end <= c.text.len, "a cut's token lies in the text");
                 if (std.mem.findScalar(u8, c.text[t.start..t.end], '\n')) |nl| t.end = t.start + @max(nl, 1);
             }
             c.at = t.end;
