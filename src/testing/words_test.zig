@@ -108,8 +108,9 @@ test "a context's error comes back, and its ignored lines make no hunk" {
     try expectWords("#a\n", "#b\n", .{}, Stops{}, "");
 }
 
-/// Under the plain style, the text with its removals taken out is the new
-/// one, a newline at its end, where all of it is shown.
+/// Under the plain style, what is written less the removals is the new text,
+/// where all of it is shown. Line ends are left out on both sides: a removal
+/// that goes past one, or that nothing takes the place of, writes its own.
 fn wordsOne(_: void, case: *shakedown.Case) !void {
     const gpa = std.testing.allocator;
     var a_buf: [256]u8 = undefined;
@@ -117,31 +118,27 @@ fn wordsOne(_: void, case: *shakedown.Case) !void {
     const old = try support.drawText(case, &a_buf);
     const new = support.drawEdit(case, old, &b_buf);
     const Keeps = struct {
-        old: *Io.Writer.Allocating,
         pub fn paint(_: @This(), _: *Io.Writer, _: parallax.UnifiedLine) Io.Writer.Error!void {}
-        pub fn paintWord(k: @This(), w: *Io.Writer, piece: parallax.WordPiece) Io.Writer.Error!void {
-            if (piece.kind == .old) return k.old.writer.writeAll(piece.text);
-            try w.writeAll(piece.text);
+        pub fn paintWord(_: @This(), w: *Io.Writer, piece: parallax.WordPiece) Io.Writer.Error!void {
+            if (piece.kind != .old) try w.writeAll(piece.text);
         }
     };
     var d: parallax.Differ = .init(gpa);
     defer d.deinit();
     const diff = try d.lines(old, new, .{});
-    if (diff.changes.len == 0 or diff.changes[diff.changes.len - 1].new_len == 0) return;
-    var removed: Io.Writer.Allocating = .init(gpa);
-    defer removed.deinit();
+    if (diff.changes.len == 0) return;
     var out: Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
-    // Lines removed alone leave their ends behind: only changes that put
-    // something in their place are looked at.
-    for (diff.changes) |c| if (c.new_len == 0) return;
     const cut: Tokens = @fromBackingInt(@intCast(shakedown.gen.intRange(case.source, usize, 0, 3)));
-    try parallax.writeWords(&out.writer, &d, diff, .{ .unified = .{ .hunks = .{ .context = 1000 } } }, cut, Keeps{ .old = &removed });
-    try std.testing.expect(std.mem.startsWith(u8, out.written(), new));
-    try expect.equal(new.len + @intFromBool(new[new.len - 1] != '\n'), out.written().len);
+    try parallax.writeWords(&out.writer, &d, diff, .{ .unified = .{ .hunks = .{ .context = 1000 } } }, cut, Keeps{});
+    const written = try std.mem.replaceOwned(u8, gpa, out.written(), "\n", "");
+    defer gpa.free(written);
+    const want = try std.mem.replaceOwned(u8, gpa, new, "\n", "");
+    defer gpa.free(want);
+    try std.testing.expectEqualStrings(want, written);
 }
 
-test "a word diff without its removals is the new text" {
+test "a word diff without its removals is the new text, line ends aside" {
     try shakedown.check(std.testing.allocator, {}, wordsOne, .{ .seed = 0x776f7264, .cases = 3000 });
 }
 
