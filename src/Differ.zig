@@ -24,6 +24,8 @@ const Diff = @import("script.zig").Diff;
 const threeway = @import("threeway.zig");
 const class = @import("interner.zig");
 const refine_mod = @import("refine.zig");
+const rows_mod = @import("rows.zig");
+const Hunk = @import("hunks.zig").Hunk;
 const aegis = @import("aegis");
 
 gpa: Allocator,
@@ -43,6 +45,8 @@ changes_theirs: std.ArrayList(Change) = .empty,
 merge_buffers: threeway.Buffers = .{},
 /// Private: the refinement's scratch.
 refine_buffers: refine_mod.Buffers = .{},
+/// Private: the scratch of `rows`.
+row_buffers: rows_mod.Buffers = .{},
 /// Private: Myers sweeps the last call spent, which the tests read.
 work: u64 = 0,
 
@@ -123,6 +127,7 @@ pub fn deinit(d: *Differ) void {
     }.f);
     d.table.deinit(d.gpa);
     d.refine_buffers.deinit(d.gpa);
+    d.row_buffers.deinit(d.gpa);
     d.* = undefined;
 }
 
@@ -131,6 +136,7 @@ pub fn deinit(d: *Differ) void {
 pub fn shrink(d: *Differ, keep: Bytes) void {
     var total: Bytes = fit.add(fit.bytes(d.table.slots), fit.bytes(d.table.first));
     total = fit.add(total, d.refine_buffers.capacity());
+    total = fit.add(total, d.row_buffers.capacity());
     d.eachList(&total, struct {
         fn f(sum: *Bytes, list: anytype) void {
             sum.* = fit.add(sum.*, fit.bytes(list));
@@ -146,6 +152,8 @@ pub fn shrink(d: *Differ, keep: Bytes) void {
     d.table.first.clearAndFree(d.gpa);
     d.refine_buffers.deinit(d.gpa);
     d.refine_buffers = .{};
+    d.row_buffers.deinit(d.gpa);
+    d.row_buffers = .{};
 }
 
 fn eachList(d: *Differ, context: anytype, comptime f: anytype) void {
@@ -487,6 +495,27 @@ pub fn tokens(d: *Differ, old: []const u8, new: []const u8, options: refine_mod.
         .new = .{ .text = new, .from = 0, .to = len_new },
         .options = options,
     }, cut);
+}
+
+/// The lines of one hunk of `diff` side by side, or of `diff.whole()`: which
+/// old line stands beside which new one, and the spans that differ in both.
+/// Each change is refined as `refine` would when the walk reaches it, by
+/// `options` and the tokens `cut` makes. `diff` may come from an earlier call
+/// on `d`; any other call on `d` ends the walk.
+pub fn rows(d: *Differ, diff: Diff, hunk: Hunk, options: refine_mod.RefineOptions, cut: anytype) rows_mod.RowIterator(@TypeOf(cut)) {
+    const at = rows_mod.begin(hunk);
+    return .{
+        .gpa = d.gpa,
+        .core = &d.scratch,
+        .refine_buffers = &d.refine_buffers,
+        .buffers = &d.row_buffers,
+        .diff = diff,
+        .hunk = hunk,
+        .options = options,
+        .cut = cut,
+        .old = at[0],
+        .new = at[1],
+    };
 }
 
 /// The ids as the kernels compare them (docs/design.md#numeric-boundaries).

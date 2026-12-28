@@ -95,6 +95,11 @@ pub const Cleanup = refine.Cleanup;
 pub const Span = refine.Span;
 /// What differs in one change or two texts: spans per side, and edits.
 pub const Refined = refine.Refined;
+const rows = @import("rows.zig");
+/// One row of `Differ.rows`: the lines beside each other and their spans.
+pub const Row = rows.Row;
+/// The rows of one hunk, side by side.
+pub const RowIterator = rows.RowIterator;
 
 /// Three-way merge regions returned by the workspace.
 pub const Merge = threeway.Merge;
@@ -161,6 +166,7 @@ test {
     _ = @import("interner.zig");
     _ = tokens;
     _ = @import("refine.zig");
+    _ = rows;
     _ = @import("cleanup.zig");
     _ = @import("flags.zig");
     _ = @import("myers.zig");

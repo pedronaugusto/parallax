@@ -18,6 +18,7 @@ pub fn main(init: std.process.Init) !void {
     // --- README:usage ---
     try merging(gpa);
     try refining(gpa);
+    try beside(gpa);
     try patching(gpa);
     try reversing(gpa);
 }
@@ -74,6 +75,25 @@ fn refining(gpa: std.mem.Allocator) !void {
     std.debug.assert(changes.len == 1);
     std.debug.assert(changes[0].old_start == 1);
     // --- README:refine ---
+}
+
+fn beside(gpa: std.mem.Allocator) !void {
+    // --- README:rows ---
+    var differ: parallax.Differ = .init(gpa);
+    defer differ.deinit();
+    const old = "sum(a, b)\nend\n";
+    const new = "// add\nsum(a, c)\nend\n";
+    const diff = try differ.lines(old, new, .{});
+    var rows = differ.rows(diff, diff.whole(), .{}, parallax.Tokens.words);
+    while (try rows.next()) |row| {
+        // The note stands alone, and the edited line beside what it was.
+        if (row.new == 0) std.debug.assert(row.old == null);
+        if (row.new == 1) std.debug.assert(row.old == 0);
+        for (row.new_spans) |span| {
+            if (span.changed and row.old != null) std.debug.assert(std.mem.eql(u8, new[span.start..][0..span.len], "c"));
+        }
+    }
+    // --- README:rows ---
 }
 
 fn patching(gpa: std.mem.Allocator) !void {

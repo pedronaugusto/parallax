@@ -48,6 +48,11 @@ pub const Diff = struct {
         return .{ .changes = d.changes, .old_len = d.old.len(), .new_len = d.new.len() };
     }
 
+    /// The one hunk that holds every line of both sides.
+    pub fn whole(d: Diff) hunks_mod.Hunk {
+        return .{ .old_start = 0, .old_len = d.old.len(), .new_start = 0, .new_len = d.new.len(), .changes = d.changes };
+    }
+
     pub fn hunks(d: Diff, options: hunks_mod.HunkOptions) hunks_mod.HunkIterator {
         return .{ .changes = d.changes, .old = d.old, .new = d.new, .whitespace = d.compare.whitespace, .options = options };
     }

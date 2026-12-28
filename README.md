@@ -112,6 +112,29 @@ std.debug.assert(changes[0].old_start == 1);
 ```
 <!-- END GENERATED -->
 
+Two versions side by side:
+
+<!-- BEGIN GENERATED zig build docs -- rows -->
+```zig
+const parallax = @import("parallax");
+
+var differ: parallax.Differ = .init(gpa);
+defer differ.deinit();
+const old = "sum(a, b)\nend\n";
+const new = "// add\nsum(a, c)\nend\n";
+const diff = try differ.lines(old, new, .{});
+var rows = differ.rows(diff, diff.whole(), .{}, parallax.Tokens.words);
+while (try rows.next()) |row| {
+    // The note stands alone, and the edited line beside what it was.
+    if (row.new == 0) std.debug.assert(row.old == null);
+    if (row.new == 1) std.debug.assert(row.old == 0);
+    for (row.new_spans) |span| {
+        if (span.changed and row.old != null) std.debug.assert(std.mem.eql(u8, new[span.start..][0..span.len], "c"));
+    }
+}
+```
+<!-- END GENERATED -->
+
 A patch parses into files and hunks, and applies where its text is found:
 
 <!-- BEGIN GENERATED zig build docs -- patch -->
@@ -295,6 +318,16 @@ to the best word or line boundary, and what a deletion ends with and the
 insertion after it starts with becomes an equality. `.efficiency` is for a
 machine: an equality shorter than `edit_cost` between edits goes.
 
+### Side by side
+
+`Differ.rows` walks a hunk of a line diff, or all of it (`diff.whole()`), as rows: the
+number of the old line, of the new one, or of both when they stand beside each other,
+and the spans that differ in the two. It draws nothing. A line the diff kept stands
+beside itself. In a change, the lines that share words after the refinement are
+paired, in order and so that the pairs share the most text, and what lies between
+them stands beside each other from the top, as in GNU `diff -y`. A change is refined
+when the walk reaches it.
+
 ### Patches
 
 `patch.parse` reads a unified patch with any number of files. The lines before a
@@ -384,10 +417,11 @@ marker alone on its line, which `write` writes for an empty label.
 | `differ.mergeSequences(base, ours, theirs, options, context)` | The three-way merge of id sequences below `options.classes` |
 | `differ.refine(diff, change, options, cut)` | The changed and unchanged spans inside one change |
 | `differ.tokens(old, new, options, cut)` | The same for two whole texts: a diff by word, character or the caller's tokens |
+| `differ.rows(diff, hunk, options, cut)` | A hunk or a whole diff side by side, row by row, with the spans of both lines |
 | `Interner(T, Context)` | Dense ids for any type: `intern`, `internSlice`, `classes`, `get`, `rehash`, `clear` |
 | `diffLines(gpa, old, new, options)` | A one-shot diff that owns its memory |
 | `diff.stat()`, `diff.ratio()` | Lines added and removed; the matched share of both sides |
-| `diff.ops()`, `diff.hunks(options)` | The script as steps, and as hunks (`next(context)`); neither allocates |
+| `diff.ops()`, `diff.hunks(options)`, `diff.whole()` | The script as steps, as hunks (`next(context)`), and as one hunk of every line; none allocates |
 | `writeUnified(w, diff, options, context)` | The unified body, optionally with `---`/`+++` lines, each line through the context's `paint` where it has one |
 | `writeLine(w, line)` | One line of the body, plain, as a painter writes the lines it leaves uncoloured |
 | `merge.write(w, merge, options)` | The merged text with labels, marker size and resolution |
@@ -476,7 +510,8 @@ with `bay test --fuzz`: every script applies, under every algorithm,
 comparison, work cap and a raised stop flag, for lines and for id sequences; a
 minimal script is never longer; hunks hold their changes, with whole functions
 too; lines of one form always match; refined spans tile every changed line under
-every cleanup and the unchanged ones read the same on both sides; a merge's
+every cleanup and the unchanged ones read the same on both sides; side by side, every
+line has its row; a merge's
 regions cover our side in order, an unchanged side gives the other, the markers
 read back give each side's lines and resolution, and the merge over interned
 lines gives the same regions. A written patch parses back to its hunks and

@@ -21,7 +21,7 @@ fn drawLine(s: *shakedown.Source) Line {
 }
 
 // Domain syntax assembled from shakedown's bounded, shrinkable list draws.
-fn drawText(case: *shakedown.Case, buf: []u8) ![]u8 {
+pub fn drawText(case: *shakedown.Case, buf: []u8) ![]u8 {
     const lines = try gen.slice(case.source, Line, drawLine, case.gpa, .{ .average = 23, .max_len = buf.len });
     var len: usize = 0;
     for (lines) |line| {
@@ -37,7 +37,7 @@ fn drawText(case: *shakedown.Case, buf: []u8) ![]u8 {
     return buf[0..len];
 }
 
-fn drawEdit(case: *shakedown.Case, base: []const u8, buf: []u8) []u8 {
+pub fn drawEdit(case: *shakedown.Case, base: []const u8, buf: []u8) []u8 {
     const others = [_][]const u8{ "x\n", "y\n", "a\n", "{\n", "}\n", "a \n" };
     var len: usize = 0;
     var it = std.mem.splitScalar(u8, base, '\n');

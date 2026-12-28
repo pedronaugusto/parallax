@@ -87,6 +87,10 @@ pub const Cleanup = diff.Cleanup;
 pub const Span = diff.Span;
 /// What differs in one change or two texts: spans per side, and edits.
 pub const Refined = diff.Refined;
+/// One row of `Differ.rows`: the lines beside each other and their spans.
+pub const Row = diff.Row;
+/// The rows of one hunk, side by side.
+pub const RowIterator = diff.RowIterator;
 /// A one-shot diff that owns its workspace memory.
 pub const OwnedDiff = diff.OwnedDiff;
 /// One-shot line diff, borrowing the input text.
