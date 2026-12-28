@@ -636,10 +636,11 @@ regions cover our side in order, an unchanged side gives the other, the markers
 read back give each side's lines and resolution, and the merge over interned
 lines gives the same regions. A written patch parses back to its hunks and
 applies forwards and backwards with no reversed hint, the parse takes any bytes,
-failing only with its own errors, what it reads is written back byte for byte, and marked text of any shape reads back as
-parts that tile it. A patch merged into any text leaves as many conflicts as its markers
-read back. Every line said to have moved has its counterpart on the other side. A warm workspace is counted to make no allocation, every
-allocation failure is survived without a leak, the adversarial workloads are
+failing only with its own errors, what it reads is written back byte for byte, and
+marked text of any shape reads back as parts that tile it. A patch merged into any
+text leaves as many conflicts as its markers read back. Every line said to have moved
+has its counterpart on the other side. A warm workspace is counted to make no
+allocation, every allocation failure is survived without a leak, the adversarial workloads are
 held to recorded work units and scripts, a stop flag raised before or during a
 diff ends it with a script that applies, and the deep inputs run on a 64 KiB
 stack.

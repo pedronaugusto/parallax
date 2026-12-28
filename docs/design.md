@@ -405,11 +405,12 @@ of the others, or where a part must not link something. No part here has either:
 all of them need the same aegis and nothing else, and Zig's lazy analysis already
 compiles only what a program's references reach, so a program that names only
 `parallax.patch` builds the patch code and what it imports, not the diff
-algorithms.
+algorithms, unless it calls `patch.merge`.
 
 The layering that separate modules would have enforced is enforced on files.
 Merge rendering depends on the diff workspace and its region types; patch
-parsing and application depend only on lines, comparison and aegis; diff depends
+parsing, writing and application depend only on lines, comparison and aegis, and
+the merge of a patch on the diff workspace and the merge's writer too; diff depends
 on lines, comparison, interning, aegis and the algorithm layers below it. The
 source layer graph in [ci/layers.zig](../ci/layers.zig) places every production
 file and permits no upward edge. `check-consumer` builds a project that depends
@@ -417,8 +418,8 @@ on parallax with aegis alone beside it, and proves the namespaces and the root n
 the same declarations. `check-freestanding` builds the library for
 wasm32-freestanding, a target with no OS.
 
-[ci/preflight.json](../ci/preflight.json) makes three of glint's rules gates: A004 for
-the adopted IDs, units and checked integers, P003 for a function's length and Z026 for
-a discarded error. They hold over production, tests, benchmarks, examples, the CI
+[glint.json](../glint.json) takes glint's strict profile, which gates Z026 for a
+discarded error, and makes two more of its rules gates: A004 for the adopted IDs, units
+and checked integers and P003 for a function's length. They hold over production, tests, benchmarks, examples, the CI
 drivers and the build script. A site that keeps a raw form says why in a comment that
 points to Numeric boundaries above.
