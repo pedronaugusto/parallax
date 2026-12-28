@@ -27,24 +27,35 @@ pub const Hunk = struct {
     /// there is none.
     heading: []const u8,
     lines: []const Line,
+    /// The text the hunk was parsed from, header and markers included. `write`
+    /// copies it for as long as it says what the fields say, and writes the
+    /// fields once it does not; empty for a hunk that was not parsed.
+    raw: []const u8 = "",
 };
 
 /// One file's section of a patch.
 pub const File = struct {
     /// The lines before `---`, verbatim and without their newlines
-    /// ("diff --git ...", "index ...", "rename from ..."): the caller's to
-    /// read.
+    /// ("diff --git ...", "index ...", "rename from ..."). `gitHeader` reads
+    /// git's; anything else is the caller's to read.
     header: []const []const u8,
     /// The text after `--- ` and `+++ ` up to a tab; null for a section
     /// with a header and no `---`, such as a mode change.
     old_name: ?[]const u8,
     new_name: ?[]const u8,
     hunks: []const Hunk,
+    /// The text of the header lines and the names, as `Hunk.raw` is that of a
+    /// hunk.
+    raw: []const u8 = "",
 };
 
 /// A parsed patch. It borrows the text it was parsed from.
 pub const Patch = struct {
     files: []const File,
+    /// The text after the last file, such as a mail's signature; the whole
+    /// of a text that holds no patch. With what the files and hunks have in
+    /// `raw` it makes up the text that was parsed.
+    trailer: []const u8 = "",
     /// Private: where the files, headers, hunks and lines live.
     arena: std.heap.ArenaAllocator,
 

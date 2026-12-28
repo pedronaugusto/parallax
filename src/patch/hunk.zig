@@ -41,6 +41,11 @@ pub fn lineLength(text: []const u8) usize {
     return if (std.mem.findScalar(u8, text, '\n')) |nl| nl + 1 else text.len;
 }
 
+/// `line` without its newline.
+pub fn chomp(line: []const u8) []const u8 {
+    return if (line.len != 0 and line[line.len - 1] == '\n') line[0 .. line.len - 1] else line;
+}
+
 /// A hunk's header line, or null when `line` is none. The `.git` reading
 /// takes whatever follows the second `@@`; `.gnu` takes a heading after a
 /// space, or nothing.
@@ -48,9 +53,11 @@ pub fn parseHeader(line: []const u8, dialect: Dialect) ?Header {
     return (headerAt(line, dialect) orelse return null).header;
 }
 
-const Parsed = struct { header: Header, end: usize };
+/// A header line's fields and where its second `@@` ends.
+pub const Parsed = struct { header: Header, end: usize };
 
-fn headerAt(head: []const u8, dialect: Dialect) ?Parsed {
+/// `parseHeader`, with where the heading begins.
+pub fn headerAt(head: []const u8, dialect: Dialect) ?Parsed {
     if (!std.mem.startsWith(u8, head, "@@ -")) return null;
     var at: usize = "@@ -".len;
     const limit: u64 = if (dialect == .gnu) std.math.maxInt(u32) else std.math.maxInt(u64);

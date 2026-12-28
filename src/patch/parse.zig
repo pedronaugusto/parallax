@@ -10,6 +10,8 @@ const Line = types.Line;
 const Hunk = types.Hunk;
 const File = types.File;
 const hunk_mod = @import("hunk.zig");
+const chomp = hunk_mod.chomp;
+const name_mod = @import("name.zig");
 
 /// The lines of the patch, each with its newline.
 // docs/design.md#numeric-boundaries; Reader offsets advance only through bounded slices, while header arithmetic is checked separately.
@@ -40,19 +42,6 @@ const Reader = struct {
     }
 };
 
-fn chomp(line: []const u8) []const u8 {
-    return if (line.len != 0 and line[line.len - 1] == '\n') line[0 .. line.len - 1] else line;
-}
-
-/// A file name: the text after the marker up to a tab, without a carriage
-/// return.
-fn fileName(line: []const u8) []const u8 {
-    var name = chomp(line)[4..];
-    if (std.mem.findScalar(u8, name, '\t')) |tab| name = name[0..tab];
-    if (name.len != 0 and name[name.len - 1] == '\r') name = name[0 .. name.len - 1];
-    return name;
-}
-
 const Parser = struct {
     arena: Allocator,
     reader: Reader,
@@ -60,6 +49,9 @@ const Parser = struct {
     files: std.ArrayList(File) = .empty,
     header: std.ArrayList([]const u8) = .empty,
     header_has_diff: bool = false,
+    /// Where the text the next file is read from starts: the end of the last
+    /// file.
+    mark: usize = 0,
 
     fn fail(p: *Parser, err: types.ParseError, message: []const u8) types.ParseError {
         if (p.diagnostics) |d| d.* = .{ .line = p.reader.number, .message = message };
@@ -67,7 +59,14 @@ const Parser = struct {
     }
 
     fn flushHeaderOnly(p: *Parser) Allocator.Error!void {
-        try p.files.append(p.arena, .{ .header = try p.header.toOwnedSlice(p.arena), .old_name = null, .new_name = null, .hunks = &.{} });
+        try p.files.append(p.arena, .{
+            .header = try p.header.toOwnedSlice(p.arena),
+            .old_name = null,
+            .new_name = null,
+            .hunks = &.{},
+            .raw = p.reader.text[p.mark..p.reader.at],
+        });
+        p.mark = p.reader.at;
         p.header_has_diff = false;
     }
 
@@ -77,7 +76,7 @@ const Parser = struct {
                 if (p.reader.peekSecond()) |second| if (std.mem.startsWith(u8, second, "+++ ")) {
                     _ = p.reader.next();
                     _ = p.reader.next();
-                    try p.section(fileName(line), fileName(second));
+                    try p.section(name_mod.onLine(chomp(line)[4..]), name_mod.onLine(chomp(second)[4..]));
                     continue;
                 };
             }
@@ -94,12 +93,13 @@ const Parser = struct {
         }
         // A section that never reached `---` is a file only when git's
         // header started it; anything else after the last hunk is not a
-        // file at all.
+        // file at all, and goes to `Patch.trailer`.
         if (p.header_has_diff) try p.flushHeaderOnly();
     }
 
     /// The hunks of one file, after its names.
     fn section(p: *Parser, old_name: ?[]const u8, new_name: ?[]const u8) types.ParseError!void {
+        const raw = p.reader.text[p.mark..p.reader.at];
         var hunks: std.ArrayList(Hunk) = .empty;
         while (p.reader.peek()) |line| {
             if (!std.mem.startsWith(u8, line, "@@ -")) break;
@@ -110,7 +110,9 @@ const Parser = struct {
             .old_name = old_name,
             .new_name = new_name,
             .hunks = try hunks.toOwnedSlice(p.arena),
+            .raw = raw,
         });
+        p.mark = p.reader.at;
         p.header_has_diff = false;
     }
 
@@ -131,6 +133,7 @@ const Parser = struct {
             .new_len = narrow(scanned.header.new_len),
             .heading = scanned.header.heading,
             .lines = &.{},
+            .raw = rest[0..scanned.consumed],
         };
         var lines: std.ArrayList(Line) = .empty;
         var it: hunk_mod.HunkLines = .init(rest[hunk_mod.lineLength(rest)..scanned.consumed], .gnu);
@@ -153,7 +156,7 @@ pub fn parse(gpa: Allocator, text: []const u8, options: types.ParseOptions) type
     errdefer arena.deinit();
     var p: Parser = .{ .arena = arena.allocator(), .reader = .{ .text = text }, .diagnostics = options.diagnostics };
     try p.run();
-    return .{ .files = p.files.items, .arena = arena };
+    return .{ .files = p.files.items, .trailer = text[p.mark..], .arena = arena };
 }
 
 test "a git patch: header lines, names, hunks, headings and the no-newline marker" {

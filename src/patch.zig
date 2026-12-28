@@ -1,11 +1,13 @@
-//! Unified patches: `parse` reads one, with any number of files, and
-//! `apply` applies one file's hunks to a text with GNU patch's rules for
-//! offset and fuzz. git's own apply rules (extended headers, three-way
-//! fallback, whitespace fixing) are not here: the header lines are kept
-//! verbatim for a caller that layers them.
+//! Unified patches: `parse` reads one, with any number of files, and `apply` applies one file's hunks to
+//! a text with GNU patch's rules for offset and fuzz. The lines git writes
+//! before a file's hunks are kept as they are, and `gitHeader` reads them in
+//! fields; finding the files, checking them against the names of their
+//! contents and moving them are the caller's.
 
 const types = @import("patch/types.zig");
 const hunk = @import("patch/hunk.zig");
+const name = @import("patch/name.zig");
+const git = @import("patch/git.zig");
 
 /// One line of a hunk: context, removed or added.
 pub const Line = types.Line;
@@ -47,11 +49,35 @@ pub const scanHunk = hunk.scan;
 pub const HunkLines = hunk.HunkLines;
 /// Read a unified patch. The result borrows the text.
 pub const parse = @import("patch/parse.zig").parse;
+/// git's header lines of a file in fields, null when it has none.
+pub const gitHeader = git.read;
+/// git's header in fields.
+pub const GitHeader = git.Header;
+/// Created, deleted, renamed, copied or none of them.
+pub const GitHeaderKind = git.HeaderKind;
+/// How `gitHeader` reads names.
+pub const GitHeaderOptions = git.HeaderOptions;
+/// Why `gitHeader` refuses a header.
+pub const GitHeaderError = git.HeaderError;
+/// What a header says of a binary file.
+pub const Binary = git.Binary;
+/// One half of a binary patch.
+pub const BinaryHunk = git.BinaryHunk;
+/// Write a file name as git does, between quotes when it needs them.
+pub const writeName = name.write;
+/// Read a name between quotes.
+pub const readName = name.read;
+/// What `readName` read.
+pub const QuotedName = name.Quoted;
+/// Which names `writeName` quotes.
+pub const NameOptions = name.NameOptions;
 /// Write a text with one file's hunks applied.
 pub const apply = @import("patch/apply.zig").apply;
 
 test {
+    _ = name;
     _ = @import("patch/hunk.zig");
+    _ = git;
     _ = @import("patch/parse.zig");
     _ = @import("patch/apply.zig");
 }
