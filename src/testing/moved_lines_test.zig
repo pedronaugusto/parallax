@@ -175,6 +175,39 @@ fn findOnce(gpa: std.mem.Allocator, old: []const u8, new: []const u8) !void {
     _ = try moved.find(.{ .same = .{ .indentation = .{} } });
 }
 
+test "a diff that memory ran out for is added whole the next time" {
+    const gpa = std.testing.allocator;
+    const kept = "kept\n";
+    const block = shakedown.corpus.repeat(long, 100);
+    const old: []const u8 = block ++ kept;
+    const new: []const u8 = kept ++ block;
+    var d: parallax.Differ = .init(gpa);
+    defer d.deinit();
+    const diff = try d.lines(old, new, .{});
+    var whole: Moved = .init(gpa);
+    defer whole.deinit();
+    try whole.addLine(.old, "before\n");
+    try whole.addDiff(diff, .{}, .{});
+    const want = try whole.find(.{});
+    var failures: usize = 0;
+    while (true) : (failures += 1) {
+        // Every growth is an allocation, so one fails in the middle too.
+        var failing: std.testing.FailingAllocator = .init(gpa, .{ .resize_fail_index = 0 });
+        var moved: Moved = .init(failing.allocator());
+        defer moved.deinit();
+        try moved.addLine(.old, "before\n");
+        failing.fail_index = failing.alloc_index + failures;
+        const added = moved.addDiff(diff, .{}, .{});
+        failing.fail_index = std.math.maxInt(usize);
+        if (added) |_| break else |_| try expect.failure(error.OutOfMemory, added);
+        try moved.addDiff(diff, .{}, .{});
+        const marks = try moved.find(.{});
+        try expect.equal(want.len, marks.len);
+        for (want, marks) |w, m| try expect.equal(w.counterpart, m.counterpart);
+    }
+    try std.testing.expect(failures > 3);
+}
+
 test "moved lines give back what they took when memory runs out" {
     const old: []const u8 = long ++ "kept\n";
     const new: []const u8 = "kept\n  " ++ long;

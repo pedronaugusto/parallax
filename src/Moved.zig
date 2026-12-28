@@ -119,8 +119,16 @@ pub fn clear(m: *Moved) void {
 
 /// Add the lines `writeUnified` writes for `diff` with these hunks and this
 /// context, of which only `heading` and `ignore` are used. No block goes on
-/// from one diff into the next.
+/// from one diff into the next. On an error none of the diff's lines are
+/// added, so it can be added again.
 pub fn addDiff(m: *Moved, diff: Diff, options: hunks.HunkOptions, context: anytype) AddError!void {
+    const lines = m.texts.items.len;
+    const symbols = m.symbols.items.len;
+    errdefer {
+        m.texts.shrinkRetainingCapacity(lines);
+        m.kinds.shrinkRetainingCapacity(lines);
+        m.symbols.shrinkRetainingCapacity(symbols);
+    }
     try m.addBreak();
     var nowhere: Io.Writer.Discarding = .init(&.{});
     var recorder: Recorder(@TypeOf(context)) = .{ .moved = m, .context = context };
