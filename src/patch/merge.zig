@@ -162,8 +162,10 @@ const Merger = struct {
         const to = if (regions.len == 0) from else window.from + regions[regions.len - 1].ours.start + regions[regions.len - 1].ours.len;
         merged.regions = regions;
         m.out.clearRetainingCapacity();
-        // An allocating writer fails for want of memory alone.
-        merge_mod.write(&m.out.writer, merged, m.options.write) catch return error.OutOfMemory;
+        merge_mod.write(&m.out.writer, merged, m.options.write) catch |err| switch (err) {
+            // An allocating writer fails for want of memory alone.
+            error.WriteFailed => return error.OutOfMemory,
+        };
         try s.copyTill(from);
         try s.write(m.out.written());
         s.frozen = @max(s.frozen, to);

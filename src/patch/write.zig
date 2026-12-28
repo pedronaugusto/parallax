@@ -110,7 +110,10 @@ fn readNames(file: File) ?Names {
 /// everything after the second `@@`.
 fn readHeading(h: Hunk) ?[]const u8 {
     if (h.raw.len == 0) return null;
-    const scanned = hunk_mod.scan(h.raw, .{ .dialect = .gnu }) catch return null;
+    const scanned = hunk_mod.scan(h.raw, .{ .dialect = .gnu }) catch |err| switch (err) {
+        // A caller's text that is no hunk: the fields are what is written.
+        error.InvalidHunkHeader, error.HunkLengthMismatch, error.UnexpectedLine, error.HunkWithoutChange => return null,
+    };
     const header = scanned.header;
     if (scanned.consumed != h.raw.len or !std.mem.eql(u8, header.heading, h.heading)) return null;
     if (header.old_start != h.old_start or header.old_len != h.old_len) return null;
@@ -357,12 +360,20 @@ const Turn = struct {
         return t;
     }
 
+    /// How many of `lines` the half of a binary patch at their start takes.
+    fn binaryHalf(lines: []const []const u8) error{IrreversibleHeader}!usize {
+        const half = git.binaryHunk(lines) catch |err| switch (err) {
+            error.CorruptBinaryPatch => return error.IrreversibleHeader,
+        };
+        return if (half) |h| h.used else error.IrreversibleHeader;
+    }
+
     fn readBinary(t: *Turn, rest: []const []const u8) error{IrreversibleHeader}!void {
         if (rest.len == 0) return;
         if (std.mem.eql(u8, rest[0], git.binary_intro)) {
-            const forward = git.binaryHunk(rest[1..]) catch null orelse return error.IrreversibleHeader;
-            const reverse = git.binaryHunk(rest[1 + forward.used ..]) catch null orelse return error.IrreversibleHeader;
-            t.binary = .{ .patch = .{ forward.used, reverse.used } };
+            const forward = try binaryHalf(rest[1..]);
+            const reverse = try binaryHalf(rest[1 + forward ..]);
+            t.binary = .{ .patch = .{ forward, reverse } };
             return;
         }
         const line = git.differing(rest[0]) orelse return;
