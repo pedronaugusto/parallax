@@ -99,6 +99,17 @@ pub const Rejects = enum {
     skip,
 };
 
+/// Whose line endings a patch is applied with.
+pub const Endings = enum {
+    /// The patch's: a carriage return before a newline is part of the line.
+    patch,
+    /// The base's, whatever the patch has: "\r\n" and "\n" both end a line and
+    /// compare as one, and a line a hunk adds ends as the base's line before
+    /// it does, or as the first where it goes to the top. A last line without
+    /// a newline is still not one with it.
+    base,
+};
+
 pub const ApplyOptions = struct {
     /// GNU patch's fuzz factor: how many leading and trailing context lines
     /// a hunk may ignore when it does not match as it stands (0 is exact).
@@ -108,6 +119,7 @@ pub const ApplyOptions = struct {
     max_offset: ?u32 = null,
     /// Lines match when their comparison forms are the same.
     compare: Compare = .{},
+    endings: Endings = .patch,
     /// Apply the patch backwards: added lines are removed and removed lines
     /// added.
     reverse: bool = false,

@@ -14,6 +14,7 @@ const expect = shakedown.expect;
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const compare = @import("../compare.zig");
+const Compare = compare.Compare;
 const lines_mod = @import("../lines.zig");
 const Lines = lines_mod.Lines;
 const types = @import("types.zig");
@@ -29,6 +30,12 @@ const State = struct {
     w: *Io.Writer,
     base: Lines,
     options: types.ApplyOptions,
+    /// `options.compare`, with a carriage return at the end of a line ignored
+    /// where the base's endings are taken.
+    compare: Compare,
+    /// Whether a line with a newline still differs from one without, where
+    /// `compare` would overlook it.
+    ends_differ: bool,
     /// Each base line's hash, from the first hunk that has to be looked for
     /// on. A hunk that is where it says is compared with the lines there.
     hashes: ?[]const u64 = null,
@@ -48,6 +55,15 @@ const State = struct {
     /// Pairs of lines compared, which the tests read.
     compared: u64 = 0,
 
+    fn init(gpa: Allocator, w: *Io.Writer, base: Lines, options: types.ApplyOptions) State {
+        var s: State = .{ .gpa = gpa, .w = w, .base = base, .options = options, .compare = options.compare, .ends_differ = false };
+        if (options.endings == .base and !options.compare.whitespace.any()) {
+            s.compare.whitespace.cr_at_eol = true;
+            s.ends_differ = true;
+        }
+        return s;
+    }
+
     fn deinit(s: *State) void {
         if (s.hashes) |hashes| s.gpa.free(hashes);
         s.pattern.deinit(s.gpa);
@@ -61,7 +77,8 @@ const State = struct {
 
     fn same(s: *State, a: Pattern, b: Pattern) bool {
         s.compared += 1;
-        return a.hash == b.hash and compare.sameForm(a.text, b.text, s.options.compare);
+        if (a.hash != b.hash or !compare.sameForm(a.text, b.text, s.compare)) return false;
+        return !s.ends_differ or whole(a.text) == whole(b.text);
     }
 
     /// Whether 1-based base line `line` is `p`.
@@ -71,7 +88,7 @@ const State = struct {
     }
 
     fn hashOf(s: *const State, line: []const u8) u64 {
-        return compare.hash(line, s.options.compare);
+        return compare.hash(line, s.compare);
     }
 
     /// Hash the base's lines and those looked for, once in an apply: a hash
@@ -204,9 +221,33 @@ const State = struct {
 
     fn write(s: *State, text: []const u8) Io.Writer.Error!void {
         if (text.len == 0) return;
-        if (!s.after_newline) try s.w.writeByte('\n');
+        try s.startLine();
         try s.w.writeAll(text);
-        s.after_newline = text[text.len - 1] == '\n';
+        s.after_newline = whole(text);
+    }
+
+    /// End the line written last, where the base's last one had no newline.
+    fn startLine(s: *State) Io.Writer.Error!void {
+        if (!s.after_newline) try s.w.writeAll(if (s.baseCrlf() orelse false) "\r\n" else "\n");
+    }
+
+    /// Write a line the hunk adds.
+    fn add(s: *State, line: []const u8) Io.Writer.Error!void {
+        const crlf = s.baseCrlf() orelse return s.write(line);
+        const had = std.mem.endsWith(u8, line, "\r\n");
+        if (!whole(line) or crlf == had) return s.write(line);
+        try s.startLine();
+        try s.w.writeAll(line[0 .. line.len - @as(usize, if (had) 2 else 1)]);
+        try s.w.writeAll(if (crlf) "\r\n" else "\n");
+        s.after_newline = true;
+    }
+
+    /// Whether the base's line before the one that comes next ends in a
+    /// carriage return and a newline; null where the patch's endings stay.
+    fn baseCrlf(s: *const State) ?bool {
+        if (s.options.endings == .patch or s.base.len() == 0) return null;
+        const before = std.math.clamp(s.frozen, 1, s.inputLines());
+        return s.base.endsCrlf(@intCast(before - 1)); // safe: a line of the base
     }
 
     /// Write the base's lines up to and including 1-based line `last`, in
@@ -219,6 +260,11 @@ const State = struct {
         s.frozen = last;
     }
 };
+
+/// Whether `line` ends in a newline.
+fn whole(line: []const u8) bool {
+    return line.len != 0 and line[line.len - 1] == '\n';
+}
 
 fn removes(kind: Line.Kind, reverse: bool) bool {
     return kind == if (reverse) Line.Kind.added else Line.Kind.removed;
@@ -304,7 +350,7 @@ fn emit(s: *State, h: Hunk, where: i64) Io.Writer.Error!void {
             old += 1;
         } else if (adds(line.kind, reverse)) {
             try s.copyTill(where + old - 2);
-            try s.write(line.text);
+            try s.add(line.text);
         } else old += 1;
     }
 }
@@ -327,7 +373,7 @@ pub fn apply(
     defer ends.deinit(gpa);
     try lines_mod.split(gpa, &ends, base);
     const lines: Lines = .{ .text = base, .ends = ends.items };
-    var s: State = .{ .gpa = gpa, .w = w, .base = lines, .options = options };
+    var s: State = .init(gpa, w, lines, options);
     defer s.deinit();
     return run(&s, file, results);
 }
@@ -360,7 +406,7 @@ fn comparedFor(gpa: Allocator, base: []const u8, text: []const u8, fuzz: u8) !u6
     try lines_mod.split(gpa, &ends, base);
     const lines: Lines = .{ .text = base, .ends = ends.items };
     var discard: Io.Writer.Discarding = .init(&.{});
-    var s: State = .{ .gpa = gpa, .w = &discard.writer, .base = lines, .options = .{ .fuzz = fuzz, .rejects = .skip } };
+    var s: State = .init(gpa, &discard.writer, lines, .{ .fuzz = fuzz, .rejects = .skip });
     defer s.deinit();
     try run(&s, p.files[0], null);
     return s.compared;
@@ -408,7 +454,7 @@ test "the nearest place is the one a try at every distance finds first" {
         const lines: Lines = .{ .text = text[0 .. 2 * n], .ends = ends[0..n] };
         const len = random.intRangeAtMost(usize, 1, @min(n, 6));
         var discard: Io.Writer.Discarding = .init(&.{});
-        var s: State = .{ .gpa = gpa, .w = &discard.writer, .base = lines, .options = .{} };
+        var s: State = .init(gpa, &discard.writer, lines, .{});
         defer s.deinit();
         for (0..len) |_| try s.pattern.append(gpa, .{ .text = if (random.boolean()) "a\n" else "b\n", .hash = 0 });
         const wanted = s.pattern.items;

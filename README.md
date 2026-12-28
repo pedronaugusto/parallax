@@ -382,6 +382,11 @@ it was found there: GNU patch's "Reversed (or previously applied) patch
 detected!". The patch still applies as given; applying it again with `reverse`
 flipped is what GNU patch's `-t` does.
 
+A base with `\r\n` at its line ends and a patch without, or the other way round, need
+`endings = .base`: both endings compare as one, and a line a hunk adds ends as the
+base's line before it does. In a file of one style that is what `git apply` leaves
+where git converts line endings.
+
 ### Merge styles and levels
 
 | `Level` | git | |

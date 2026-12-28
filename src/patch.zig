@@ -27,6 +27,8 @@ pub const ParseOptions = types.ParseOptions;
 pub const ParseError = types.ParseError;
 /// How `apply` applies.
 pub const ApplyOptions = types.ApplyOptions;
+/// Whose line endings `apply` compares and writes with.
+pub const Endings = types.Endings;
 /// What `apply` does with a hunk that does not apply.
 pub const Rejects = types.Rejects;
 /// What became of one hunk.

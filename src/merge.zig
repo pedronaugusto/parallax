@@ -100,29 +100,12 @@ fn marker(w: *Io.Writer, c: u8, size: u32, label: []const u8, crlf: bool) Io.Wri
     try w.writeByte('\n');
 }
 
-/// git's `is_eol_crlf`: whether line `i` ends in a carriage return and a
-/// newline, looking at the line before when the last has no newline. Null
-/// when there is nothing to tell by.
-fn endsCrlf(lines: Lines, i: u32) ?bool {
-    const n = lines.len();
-    if (@as(u64, i) + 1 < n) return crlfLine(lines.get(i));
-    if (n == 0) return null;
-    const line = lines.get(i);
-    if (line.len != 0 and line[line.len - 1] == '\n') return crlfLine(line);
-    if (i == 0) return null;
-    return crlfLine(lines.get(i - 1));
-}
-
-fn crlfLine(line: []const u8) bool {
-    return line.len > 1 and line[line.len - 2] == '\r';
-}
-
 /// git's `is_cr_needed`: markers end in a carriage return when the lines
 /// before the conflict on both sides, and the base's first line, do.
 fn crNeeded(m: Merge, r: Region) bool {
-    var needs = endsCrlf(m.ours, if (r.ours.start > 0) r.ours.start - 1 else 0);
-    if (needs != false) needs = endsCrlf(m.theirs, if (r.theirs.start > 0) r.theirs.start - 1 else 0);
-    if (needs != false) needs = endsCrlf(m.base, 0);
+    var needs = m.ours.endsCrlf(if (r.ours.start > 0) r.ours.start - 1 else 0);
+    if (needs != false) needs = m.theirs.endsCrlf(if (r.theirs.start > 0) r.theirs.start - 1 else 0);
+    if (needs != false) needs = m.base.endsCrlf(0);
     return needs orelse false;
 }
 

@@ -407,3 +407,68 @@ test "a results slice that is not one slot per hunk is refused, not trusted" {
     try expect.failure(error.InvalidResults, parallax.patch.apply(gpa, &out.writer, "x\n", file, .{}, &slots));
     try expect.equal(@as(usize, 0), out.written().len);
 }
+
+fn expectApplied(base: []const u8, text: []const u8, options: parallax.patch.ApplyOptions, want: []const u8) !void {
+    const gpa = std.testing.allocator;
+    var p = try parallax.patch.parse(gpa, text, .{});
+    defer p.deinit();
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try parallax.patch.apply(gpa, &out.writer, base, p.files[0], options, null);
+    try std.testing.expectEqualStrings(want, out.written());
+}
+
+/// `text` with every newline as a carriage return and a newline.
+fn crlf(comptime text: []const u8) []const u8 {
+    return comptime blk: {
+        var out: []const u8 = "";
+        for (text) |c| out = out ++ if (c == '\n') "\r\n" else &[_]u8{c};
+        break :blk out;
+    };
+}
+
+test "a patch applies over a base of other line endings, and leaves the base's" {
+    const base = "one\ntwo\nthree\nfour";
+    const names = "--- a/f\n+++ b/f\n@@ -1,4 +1,6 @@\n";
+    const end = "\n\\ No newline at end of file\n";
+    // What `git apply` leaves of the base with "\r\n" in it under a
+    // .gitattributes of "* text eol=crlf", with git 2.56.1.
+    const want = "zero\none\nTWO\n2\nthree\n4\n";
+    const plain = names ++ "+zero\n one\n-two\n+TWO\n+2\n three\n-four" ++ end ++ "+4\n";
+    const returned = names ++ "+zero\r\n one\r\n-two\r\n+TWO\r\n+2\r\n three\r\n-four" ++ end ++ "+4\r\n";
+    try expectApplied(base, plain, .{}, want);
+    try expectApplied(comptime crlf(base), returned, .{}, comptime crlf(want));
+    for ([_][]const u8{ plain, returned }) |text| {
+        try expectApplied(base, text, .{ .endings = .base }, want);
+        try expectApplied(comptime crlf(base), text, .{ .endings = .base }, comptime crlf(want));
+        // And back.
+        try expectApplied(want, text, .{ .endings = .base, .reverse = true }, base);
+        try expectApplied(comptime crlf(want), text, .{ .endings = .base, .reverse = true }, comptime crlf(base));
+    }
+    var out: [64]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&out);
+    var p = try parallax.patch.parse(std.testing.allocator, plain, .{});
+    defer p.deinit();
+    try expect.failure(error.HunkFailed, parallax.patch.apply(std.testing.allocator, &w, comptime crlf(base), p.files[0], .{}, null));
+}
+
+test "an added line ends as the base's line before it, and only its ending gives way" {
+    const names = "--- a\n+++ b\n";
+    // Each line of a base of both endings has its own.
+    try expectApplied("a\r\nb\nc\r\n", names ++ "@@ -1,3 +1,6 @@\n a\n+x\n b\n+y\n+\n c\n", .{ .endings = .base }, "a\r\nx\r\nb\ny\n\nc\r\n");
+    try expectApplied("a\r\n", names ++ "@@ -1 +1,3 @@\n+\n a\n+\n", .{ .endings = .base }, "\r\na\r\n\r\n");
+    // Nothing to tell by: the patch's.
+    try expectApplied("", names ++ "@@ -0,0 +1,2 @@\n+x\r\n+y\n", .{ .endings = .base }, "x\r\ny\n");
+    // A line looked for further on, through the hashes.
+    try expectApplied("0\r\n1\r\n2\r\na\r\n", names ++ "@@ -1 +1 @@\n-a\n+b\n", .{ .endings = .base }, "0\r\n1\r\n2\r\nb\r\n");
+    // A carriage return elsewhere is text, and a last line without a newline
+    // is not one with it.
+    var out: [64]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&out);
+    for ([_][2][]const u8{ .{ "a", "@@ -1 +1 @@\n-a\n+b\n" }, .{ "a\r\r\n", "@@ -1 +1 @@\n-a\n+b\n" }, .{ "a\n", "@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n" } }) |case| {
+        var text: [128]u8 = undefined;
+        var p = try parallax.patch.parse(std.testing.allocator, try std.mem.print(&text, "{s}{s}", .{ names, case[1] }), .{});
+        defer p.deinit();
+        try expect.failure(error.HunkFailed, parallax.patch.apply(std.testing.allocator, &w, case[0], p.files[0], .{ .endings = .base }, null));
+    }
+}

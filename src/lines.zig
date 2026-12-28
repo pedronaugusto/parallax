@@ -31,7 +31,22 @@ pub const Lines = struct {
         if (count == 0) return l.text[l.start(from)..l.start(from)];
         return l.text[l.start(from)..l.ends[from + count - 1]];
     }
+
+    /// Whether line `i` ends in a carriage return and a newline: git's
+    /// `is_eol_crlf` (xdiff/xmerge.c). A last line with no newline says what
+    /// the line before it does; null where there is none to tell by.
+    pub fn endsCrlf(l: Lines, i: u32) ?bool {
+        const n = l.len();
+        if (n == 0) return null;
+        const line = l.get(i);
+        if (i + 1 < n or line[line.len - 1] == '\n') return isCrlf(line);
+        return if (i == 0) null else isCrlf(l.get(i - 1));
+    }
 };
+
+fn isCrlf(line: []const u8) bool {
+    return line.len > 1 and line[line.len - 2] == '\r';
+}
 
 /// The largest input, in bytes, a line offset can name.
 pub const max_bytes: usize = std.math.maxInt(u32);
@@ -98,6 +113,21 @@ test "the block and scalar line splits agree" {
             try expect.equalSlices(u32, b.items, a.items);
         }
     }.run, .{ .seed = 0x73706c69, .cases = 500 });
+}
+
+test "how a line ends is its own, or the one before where it has no end" {
+    const gpa = std.testing.allocator;
+    for ([_]struct { []const u8, u32, ?bool }{
+        .{ "", 0, null },          .{ "a", 0, null },         .{ "a\r", 0, null },     .{ "a\n", 0, false },
+        .{ "a\r\n", 0, true },     .{ "\n", 0, false },       .{ "\r\n", 0, true },    .{ "a\r\nb", 1, true },
+        .{ "a\nb\r\n", 0, false }, .{ "a\nb\r\nc", 2, true }, .{ "a\nb\r", 1, false },
+    }) |case| {
+        var ends: std.ArrayList(u32) = .empty;
+        defer ends.deinit(gpa);
+        try split(gpa, &ends, case[0]);
+        const l: Lines = .{ .text = case[0], .ends = ends.items };
+        try expect.equal(case[2], l.endsCrlf(case[1]));
+    }
 }
 
 test "split keeps the newline and keeps a last line without one" {
