@@ -17,7 +17,7 @@ The public facade exports supported types without becoming their state owner.
 
 | Layer | Files and responsibility |
 |---|---|
-| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `keyed.zig` owns the keyed hash a crowded table turns to; `lines.zig` owns borrowed line views and splitting; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping; `stop.zig` owns the caller's stop flag. |
+| Comparison, lines and flags | `fit.zig` sizes retained arrays; `compare.zig` owns comparison forms, hashing and equality; `keyed.zig` owns the keyed hash a crowded table turns to; `lines.zig` owns borrowed line views and splitting; `tokens.zig` owns what a cut of a text into tokens is, and the cuts given here; `flags.zig` owns change flags; `interner.zig` owns generic value-to-id mapping; `stop.zig` owns the caller's stop flag. |
 | Changes | `change.zig` builds ordered replacement runs from the two flag sets. |
 | Line table | `table.zig` assigns dense ids to equal line forms across all inputs. |
 | Myers | `myers.zig` owns pruning, the middle-snake search, work accounting and its explicit box stack. |
@@ -25,17 +25,21 @@ The public facade exports supported types without becoming their state owner.
 | Patience and slide | `patience.zig` owns unique anchors and their ordered backbone; `slide.zig` compacts flagged changes and scores indentation. |
 | One diff | `core.zig` selects an algorithm, slides both sides and builds the script. Lines and generic sequences share this path. |
 | Token cleanup | `cleanup.zig` transforms token scripts for semantic or efficiency cleanup. |
-| Refinement | `refine.zig` owns tokenization, token interning and mapping changes to byte spans. |
+| Refinement | `refine.zig` owns token interning, the token diff and mapping its changes to bytes. |
 | Hunks | `hunks.zig` groups changes, filters ignorable changes and widens function context. |
 | Script | `script.zig` owns the borrowed `Diff` view, statistics and operation iteration. |
 | Three-way regions | `threeway.zig` solves overlapping side changes and refines or joins conflicts. |
+| Rows | `rows.zig` pairs the lines of a change and walks a hunk side by side. |
 | Workspace | `Differ.zig` owns the allocator and retained buffers for all diff, merge and refinement calls. |
 | Unified writer | `unified.zig` renders hunks. |
+| Word writer and moved lines | `words.zig` renders hunks as a word diff; `Moved.zig` owns the lines of one or more diffs and finds the blocks that moved. |
 | Diff facade | `diff.zig` exports diff/refinement and workspace merge types and owns the one-shot diff convenience owner. |
 | Patch types | `patch/types.zig` owns parsed patch records, options, diagnostics and results. |
+| Patch names | `patch/name.zig` owns git's quoting of file names. |
 | Patch hunks | `patch/hunk.zig` owns the grammar of one hunk, checked and measured in place, in both dialects. |
-| Patch parse and apply | `patch/parse.zig` owns a patch's files and arena-backed records; `patch/apply.zig` owns offset/fuzz search and writes applied text. |
+| Patch parse, apply, write and git's header | `patch/parse.zig` owns a patch's files and arena-backed records; `patch/git.zig` owns the grammar of git's header lines and their fields; `patch/apply.zig` owns offset/fuzz search and writes applied text; `patch/write.zig` writes parsed or built patches, forwards or reversed. |
 | Merge writer | `merge.zig` renders regions and iterates marked text. |
+| Patch merge | `patch/merge.zig` applies a patch and merges the hunks that do not apply. |
 | Patches and root facade | `patch.zig` exports patch contracts; `parallax.zig` names the concerns as namespaces and reexports the types most callers want. |
 
 Paths in the table are under [src](../src). Tests and fixture readers are
@@ -152,10 +156,64 @@ heading search/truncation, context from the new side and missing-newline
 markers. Optional file names produce plain unified headers. Application-specific
 header formats and function-name rules stay outside the solver.
 
+## Side by side, word diffs and moved lines
+
+Rows say which old line stands beside which new one, and carry the changed spans of
+both; drawing them is the caller's. A row walks one hunk, and `Diff.whole` is the hunk
+that holds everything, so a whole file and a hunk with context are one iterator. Lines
+that did not change pair with themselves. In a change the refinement has already said
+which text the two sides keep, in order, so that decides: of all ways to pair lines
+that keep the order, the one whose pairs share the most bytes of words. The kept
+tokens give the candidates already sorted on both sides, which makes the choice one
+pass. What shares nothing is put beside each other in order between the pairs, as GNU
+diff's `-y` does with every change. Each change is refined when the walk reaches it,
+so a caller that shows one screen pays for one.
+
+A word diff is the unified walk with another painter: `words.zig` hands `writeUnified`
+a painter that gathers the numbers of removed and added lines and, at the next
+context line, hunk or end, refines the two stretches and writes what they keep and
+what they do not. That is the shape of git's `fn_out_consume` and `diff_words_show`
+(diff.c), and the reason hunks, headings and ignored lines need no second loop. git
+diffs words by Myers with no heuristics and no flags, after taking off common blocks
+of 1024 bytes at the end (`trim_common_tail`, xdiff-interface.c), which can move an
+edit; the refinement does the same when this writer asks. Words come from the same cut
+as anywhere else. The marks belong to a style, `plain` or `porcelain`, and a caller's
+`paintWord` colours or replaces them, so git's `--color-words` is a painter and no third
+style. Differ and script are the caller's, as for any refinement.
+
+`Moved` finds the lines `--color-moved` finds: git's `add_lines_to_move_detection`,
+`mark_color_as_moved`, `adjust_last_block` and `dim_moved_lines` (diff.c), decision for
+decision, the rewind after a short block included. git looks over every file of a
+diff together and over the lines as they are printed, so a `Moved` is filled with any
+number of diffs, through the same writer the caller prints with, and its marks are in
+the order the `-` and `+` lines are written. One mark holds what git's modes tell apart:
+`zebra` is `alternative`, `dimmed-zebra` is `dimmed`, `blocks` is the mark without either,
+and only `plain`, which takes blocks of any length, is another search. What git does not
+say, where a line came from, is known once a block ends and is in the mark as well.
+Which lines count as the same is a comparison or an indentation moved as a whole, never
+both, as git refuses the two together. A short block is searched again from its second
+line and every place a line might come from is followed at once, so the time is not
+linear in all inputs, as git's is not; `max_work`, `stop` and `io` bound it, and past them
+the lines left are not marked.
+
 ## Refinement and three-way merge
 
-Refinement tokenizes the whole old and new runs of a change, so matches can move
-across line breaks. Words group letters, digits, underscore and bytes at least
+A cut is a way to divide a text into tokens: any value with a method
+`next(text, from)` that gives the first token at or after a place. The words,
+characters, bytes and spaced words given here are values of one enum with that
+method, and a caller's segmenter or pattern is another value used in the same
+place, so there is one entry for all of them and no table of Unicode's in the
+library. A cut may leave bytes out, which are then compared with nothing: git's
+own word diff leaves out the whitespace between words. `Cursor` holds every cut to
+what the diff needs, a token in the text, after the last one and not empty, and
+cuts a token at a newline, as git cuts the match of a word regex. The starts of
+tokens are kept only for a cut that leaves something out.
+
+Refinement cuts the whole old and new runs of a change, so matches can move
+across line breaks; `Differ.tokens` is the same refinement over two whole texts.
+The answer is given twice, as spans for painting each side by itself and as edits
+in byte offsets for whoever writes both at once; the edits are the token script
+rewritten in place. Words group letters, digits, underscore and bytes at least
 0x80, or runs of space/tab/carriage return; newlines are separate tokens.
 Characters are UTF-8 scalars with each invalid byte a separate token; bytes are
 individual bytes. Token comparison uses the chosen comparison form. Histogram's
@@ -168,8 +226,7 @@ according to `edit_cost`. Each pass over the script is linear: where the
 reference scans back over what it has read, `cleanup.zig` keeps the sums it would
 find beside each equality. `stop` and `io` are read before each pass; a raised
 flag leaves the token diff's script. Spans tile each side's changed lines and never
-cross a line end. Grapheme segmentation and domain tokenizers belong to callers,
-which can supply their own interned sequences.
+cross a line end.
 
 A merge interns all three texts in one table, diffs each side against base and
 passes both scripts to the region solver. Equal sides or a side with base's own
@@ -233,6 +290,49 @@ rejection. A reversed hint probes the first failed hunk without silently
 changing the requested direction. Fail mode can leave partial writer output;
 skip mode continues after rejected hunks. Filesystem edits, binary patch rules
 and application-specific three-way patch policy stay with the caller.
+
+Applying over other line endings is one option and no guess: with
+`endings = .base` a carriage return before a newline is not compared, and a line the
+hunk adds ends as the base's line before it does, by the rule the merge has for its
+markers (git's `is_eol_crlf`, xdiff/xmerge.c). For a base in one style that is what
+`git apply` leaves of a file it converts to LF, patches and converts back. A last line
+without a newline still differs from one with it.
+
+A patch is read without loss and written from what was read. `Patch.trailer`,
+`File.raw` and `Hunk.raw` are the stretches of the text each came from, which together
+are the whole of it. The writer reads a stretch again and copies it when it says what
+the fields say; where a caller changed the fields, or built them, the part is written
+from them, a hunk's header without counts of one and a marker in git's words. So an
+unread byte (a time after a name, a heading's carriage return, a lost space, a marker
+in another language) costs no field, an edited hunk leaves its neighbours as they were,
+and no flag says which is which. What the format has no way to say is refused before
+anything is written: a name with a newline or a tab in it, a line with none at its end
+and no marker, counts that are not the lines'.
+
+Reversing is the same writer. Names, ranges and signs change sides, the lines a change
+removes come first again, and of a git header each line becomes what `git diff -R`
+prints: modes, object names and rename lines trade places, a created file is a deleted
+one. A copy backwards is no copy, a binary patch without its second half has no way
+back, and a header line whose two names cannot be told apart cannot be turned; all
+three are `IrreversibleHeader`.
+
+A git header's fields are read from the kept lines when asked for, by `git apply`'s
+rules (`parse_git_diff_header`, `git_header_name`, `gitdiff_verify_name`, `parse_binary` in
+apply.c): the header lines stay the one owner, and a caller that reads none pays
+nothing. Quoted names are unquoted into the caller's arena, other names are borrowed.
+Modes and object names are given as written. A binary patch's hunks are checked for the
+shape of their lines and given as those lines; base 85, zlib and deltas belong to the
+caller. Writing a header from fields belongs to who knows the repository.
+
+`patch.merge` is `patch.apply` with one more answer to a hunk that does not apply: a
+three-way merge of the hunk's old lines, the lines of the base where it would go and
+the hunk's new lines, written by the merge's writer in its styles. `patch --merge` of
+GNU patch is the same idea; the merge here is git's. Where the hunk goes is looked for
+once more, by the lines it changes, then by the context before them, then by the context
+after, each nearest to where it was stated, and is where it was stated when none is
+there. It is a function of its own so that a program that only applies does not hold a
+merge. A new file's patch over a text that exists merges as two files added under one
+name, with an empty base.
 
 ## Validation contract
 
