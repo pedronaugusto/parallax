@@ -466,3 +466,14 @@ test "markers nested deeper than 64 are refused, and the line of a bad marker is
     try expect.failure(error.MisplacedMarker, bad.next());
     try expect.equal(@as(u32, 6), bad.line);
 }
+
+test "a marked line past the last a u32 numbers is told as that one" {
+    const last = std.math.maxInt(u32);
+    // The iterator as it stands one line short of the last with a number.
+    var it: parallax.merge.MarkerIterator = .{ .text = "x\n<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n<<<<<<< a\n>>>>>>> b\n", .size = 7, .line = last - 1 };
+    try std.testing.expectEqualStrings("x\n", (try it.next()).?.text);
+    try expect.equal(@as(u32, last), it.line);
+    try std.testing.expectEqualStrings("2\n", (try it.next()).?.conflict.theirs);
+    try expect.failure(error.MisplacedMarker, it.next());
+    try expect.equal(@as(u32, last), it.line);
+}

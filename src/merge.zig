@@ -216,6 +216,7 @@ pub const MarkerIterator = struct {
     /// Private: where the next part starts.
     at: usize = 0,
     /// Lines read so far; after an error, the 1-based line it is on.
+    /// 4294967295 for any past it too.
     line: u32 = 0,
 
     const Side = enum(u2) { ours, base, theirs };
@@ -242,7 +243,7 @@ pub const MarkerIterator = struct {
     /// Step over `line`, the one at the cursor.
     fn pass(it: *MarkerIterator, line: []const u8) void {
         it.at += line.len;
-        it.line += 1;
+        it.line +|= 1;
     }
 
     /// One conflict, its opening marker at the cursor. Each open conflict,

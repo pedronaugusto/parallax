@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Lines.endsCrlf`: whether a line ends in a carriage return and a newline, as git tells it.
 - `patch.write` and `patch.writeFile`: a parsed patch byte for byte as it was, one a caller changed or built, and either of them reversed as `git diff -R` prints it. `patch.File.raw`, `patch.Hunk.raw` and `patch.Patch.trailer` are the text each part was parsed from.
 
+### Fixed
+
+- `merge.parseMarkers` reads a text of 2^32 lines or more: `merge.MarkerIterator.line` stops at 4294967295, as `patch.Diagnostics.line` does.
+
 ## [0.5.0] - 2026-12-25
 
 ### Breaking
