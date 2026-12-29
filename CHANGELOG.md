@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Breaking
 
 - `diff.Differ.refine` (`parallax.Differ.refine`) takes how the lines are cut as its last argument, and `diff.RefineOptions.tokens` (`parallax.RefineOptions.tokens`) is gone: write `differ.refine(diff, change, .{}, parallax.Tokens.words)`, `Tokens.words` being what the default was.
@@ -30,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `patch.merge`: a patch applied with the hunks that do not apply merged into the text, and conflict markers in the merge's styles where they disagree with it.
 - `Lines.endsCrlf`: whether a line ends in a carriage return and a newline, as git tells it.
 - `patch.write` and `patch.writeFile`: a parsed patch byte for byte as it was, one a caller changed or built, and either of them reversed as `git diff -R` prints it. `patch.File.raw`, `patch.Hunk.raw` and `patch.Patch.trailer` are the text each part was parsed from.
+
+### Changed
+
+- Pins aegis 0.7.0 and reactor 0.13.0.
 
 ### Fixed
 
@@ -221,7 +227,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Property tests use shakedown's generators and checks with the same seeds, assertions and case counts, with shrinking and tape replay; the fuzz tests are shakedown `check` properties.
 - Pins aegis 0.1.0.
 
-[Unreleased]: https://github.com/pedronaugusto/parallax/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/pedronaugusto/parallax/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/pedronaugusto/parallax/compare/v0.5.0...v0.6.0
 [0.4.2]: https://github.com/pedronaugusto/parallax/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/pedronaugusto/parallax/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/pedronaugusto/parallax/compare/v0.3.0...v0.4.0
